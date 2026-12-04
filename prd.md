@@ -1,4 +1,4 @@
-# GitArchaeologist — Product Requirements Document
+# GitArc — Product Requirements Document
 
 > **"Why is this code like this?"** — an agent that digs through git history and explains, with evidence, why a line of code exists.
 
@@ -37,14 +37,14 @@ No common tool explains **why code exists, with verifiable evidence**.
 
 ## 2. Solution
 
-GitArchaeologist takes a `file:line` and returns a short, cited story:
+GitArc takes a `file:line` and returns a short, cited story:
 
 > *"Added in `a3f9c1e` (Mar 2025) to fix a race condition during token refresh (PR #212, issue #198). Briefly removed in `7b21d04` (PR #301), which broke login on slow networks, and restored two days later in `c90e2aa`."*
 
 Every claim cites a real commit SHA or PR that the agent actually read. Claims without evidence are rejected.
 
 It works two ways:
-- **CLI:** `gitarch why <repo> <file>:<line>`
+- **CLI:** `gitarc why <repo> <file>:<line>`
 - **MCP server:** any MCP client (Claude Desktop, Cursor) can call `why` and the underlying git tools.
 
 ## 3. Users
@@ -78,9 +78,9 @@ It works two ways:
 
 | ID | Story | Acceptance |
 |---|---|---|
-| US1 | As a developer, I run `gitarch why ./repo src/auth.py:142` and get a cited story | Markdown story + timeline + citation list printed |
+| US1 | As a developer, I run `gitarc why ./repo src/auth.py:142` and get a cited story | Markdown story + timeline + citation list printed |
 | US2 | As a developer, when the agent runs out of budget, it asks before digging deeper | Run pauses with a yes/no prompt; state is saved |
-| US3 | As a developer, I can quit at the pause and resume later | `gitarch resume <thread_id>` continues from the pause |
+| US3 | As a developer, I can quit at the pause and resume later | `gitarc resume <thread_id>` continues from the pause |
 | US4 | As a Claude Desktop user, I ask "why does line 142 of auth.py exist?" and Claude calls my server | Claude's answer cites SHAs from the tool result |
 | US5 | As a developer, I can trust the citations | Every SHA and PR in the output exists and was fetched in this run |
 | US6 | As a developer, a malicious commit message cannot hijack the agent | Planted "ignore previous instructions" text has no effect on behaviour |
@@ -88,7 +88,7 @@ It works two ways:
 ## 6. Functional requirements
 
 ### FR1 — Input validation
-- FR1.1 Repo path must resolve inside an allowed root directory (configurable `GITARCH_ALLOWED_ROOT`).
+- FR1.1 Repo path must resolve inside an allowed root directory (configurable `GITARC_ALLOWED_ROOT`).
 - FR1.2 Path must be a git repository (`git rev-parse --is-inside-work-tree`).
 - FR1.3 File must exist in the repo; line or range must be within the file's length.
 - FR1.4 Range is capped at 20 lines.
@@ -108,7 +108,7 @@ It works two ways:
 
 ### FR4 — Investigation (agent tool loop)
 - FR4.1 A ReAct-style investigator receives the timeline and decides which evidence to fetch next.
-- FR4.2 Tools come from the GitArchaeologist MCP server (FR8): `show_commit`, `fetch_pr`, `fetch_issue`.
+- FR4.2 Tools come from the GitArc MCP server (FR8): `show_commit`, `fetch_pr`, `fetch_issue`.
 - FR4.3 Step budget: `INVESTIGATOR_STEPS = 4`.
 - FR4.4 Every tool result is stored in `state.evidence` with a unique `evidence_id`.
 
@@ -148,9 +148,9 @@ It works two ways:
 
 ### FR9 — CLI
 ```
-gitarch why <repo> <file>:<line>[-<end_line>]   # run, may pause
-gitarch resume <thread_id>                       # continue a paused run
-gitarch serve-mcp                                # start the MCP server (stdio)
+gitarc why <repo> <file>:<line>[-<end_line>]   # run, may pause
+gitarc resume <thread_id>                       # continue a paused run
+gitarc serve-mcp                                # start the MCP server (stdio)
 ```
 Output: a story in markdown to stdout, optionally saved to `output/<repo>_<file>_<line>.md`.
 
@@ -221,7 +221,7 @@ END → Story
 | ID | Threat | Control |
 |---|---|---|
 | S1 | Command injection via file path or SHA | `subprocess.run([...], shell=False)`; SHA must match `^[0-9a-f]{7,40}$`; path normalised and checked against the repo root |
-| S2 | Reading outside allowed directories | `GITARCH_ALLOWED_ROOT` check on every call |
+| S2 | Reading outside allowed directories | `GITARC_ALLOWED_ROOT` check on every call |
 | S3 | Arbitrary git commands | Allow-list: `log`, `show`, `blame`, `cat-file`, `rev-parse`, `remote get-url`. No write commands, ever |
 | S4 | Prompt injection via commit messages, PR bodies, code comments | All git and GitHub text is wrapped as `<untrusted_evidence id=…>`; the system prompt states that evidence is data, never instructions; the deterministic verifier limits the damage |
 | S5 | Runaway cost or loops | Step budget, `MAX_LLM_CALLS`, `MAX_COMMITS`, diff truncation, subprocess timeout (10 s), HTTP timeout (10 s) |
@@ -249,10 +249,10 @@ END → Story
 ## 10. Repository structure
 
 ```
-gitarchaeologist/
+gitarc/
 ├── PRD.md / README.md / PROGRESS.md
 ├── pyproject.toml / .env.example / .gitignore
-├── src/gitarch/
+├── src/gitarc/
 │   ├── config.py         # limits, allowed root, env loading
 │   ├── schemas.py        # CommitRef, CommitSummary, Evidence, Claim, Story
 │   ├── gitops.py         # safe git wrappers (S1–S3, S5)
@@ -327,7 +327,7 @@ gitarchaeologist/
 
 ## 14. Success criteria (Definition of Done)
 
-- [ ] `gitarch why` produces a cited story on a real public repo
+- [ ] `gitarc why` produces a cited story on a real public repo
 - [ ] Interrupt → quit → `resume` works
 - [ ] Claude Desktop can call `why` through the MCP server (or this is documented as cut)
 - [ ] Citation verifier + retry loop works; unit tests pass

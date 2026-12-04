@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🏺 GitArchaeologist
+# 🏺 GitArc
 
 ### Why is this code like this?
 
@@ -18,7 +18,7 @@ Point it at a line of code. It digs through the git history<br>and tells you why
 ---
 
 > [!NOTE]
-> GitArchaeologist (`gitarc`) is being built in the open. The git history layer exists today. The agent, CLI and MCP server are next. See [project status](#project-status).
+> GitArc is being built in the open. The git history layer exists today. The agent, CLI and MCP server are next. See [project status](#project-status).
 
 ## The problem
 
@@ -30,7 +30,7 @@ time.sleep(0.3)  # don't remove
 
 Can you delete it? `git blame` tells you who wrote it and when, but not **why**. To find that out, you read the commit, walk back through older ones, find the pull request, then read the issue behind it.
 
-GitArchaeologist is designed to do that digging for you:
+GitArc is designed to do that digging for you:
 
 ```console
 $ gitarc why ./my-repo src/auth.py:142
