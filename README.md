@@ -4,23 +4,23 @@
 
 ### Why is this code like this?
 
-Point it at a line of code. It digs through the git history<br>and tells you why the line exists, with sources.
+An AI agent that digs through git history<br>and explains why a line of code exists, with sources.
 
-![Status](https://img.shields.io/badge/status-in_development-orange)
+![Status](https://img.shields.io/badge/status-under_development-orange)
 ![Python](https://img.shields.io/badge/python-3.12+-3776AB?logo=python&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/agent-LangGraph-1C3C3C)
 ![MCP](https://img.shields.io/badge/protocol-MCP-6E56CF)
 
-[The problem](#the-problem) · [How it works](#how-it-works) · [Try it](#try-it-today) · [Status](#project-status) · [Security](#security)
+[What it is](#what-it-is) · [How it works](#how-it-works) · [Tech stack](#tech-stack) · [Progress](#progress)
 
 </div>
 
 ---
 
-> [!NOTE]
-> GitArc is being built in the open. The git history layer exists today. The agent, CLI and MCP server are next. See [project status](#project-status).
+> [!WARNING]
+> **🚧 Under development.** GitArc isn't ready to use yet. This page describes what it will do and how it is designed. Setup steps will be added once it works end to end.
 
-## The problem
+## What it is
 
 You find this in a codebase:
 
@@ -30,11 +30,7 @@ time.sleep(0.3)  # don't remove
 
 Can you delete it? `git blame` tells you who wrote it and when, but not **why**. To find that out, you read the commit, walk back through older ones, find the pull request, then read the issue behind it.
 
-GitArc is designed to do that digging for you:
-
-```console
-$ gitarc why ./my-repo src/auth.py:142
-```
+GitArc will do that digging for you. Give it a file and a line number, and it will answer with a short story like this:
 
 > Added in `a3f9c1e` (Mar 2025) to fix a race condition during token refresh (PR #212, issue #198). Briefly removed in `7b21d04` (PR #301), which broke login on slow networks, and restored two days later in `c90e2aa`.
 
@@ -46,16 +42,16 @@ $ gitarc why ./my-repo src/auth.py:142
 
 ```mermaid
 flowchart TD
-    A(["file:line"]) --> B["Validate the input"]
-    B --> C["Find commits that touched the line"]
-    C --> D["Summarise each commit, in parallel"]
-    D --> E["Build a timeline"]
-    E --> F["Investigate: read commits, PRs, issues"]
-    F -->|"out of steps"| G{"Ask the user: dig deeper?"}
+    A(["file + line number"]) --> B["1. Validate the input"]
+    B --> C["2. Find commits that touched the line"]
+    C --> D["3. Summarise each commit, in parallel"]
+    D --> E["4. Build a timeline"]
+    E --> F["5. Investigate: read commits, PRs, issues"]
+    F -->|"out of steps"| G{"6. Ask the user: dig deeper?"}
     G -->|"yes"| F
-    G -->|"no"| H["Write the story"]
+    G -->|"no"| H["7. Write the story"]
     F -->|"enough evidence"| H
-    H --> I{"Verify every citation"}
+    H --> I{"8. Verify every citation"}
     I -->|"failed, up to 2 retries"| H
     I -->|"done"| J(["Cited story"])
 
@@ -71,57 +67,39 @@ flowchart TD
 
 <br>
 
-| Design choice | Why |
+| Step | What happens | Powered by |
+|---|---|---|
+| **1. Validate** | Checks that the repo, file and line are real and allowed | Python |
+| **2. Find commits** | Gets the commits that changed that exact line | `git log -L` |
+| **3. Summarise** | Explains each commit: what changed, and the reason if one was given | Gemini, LangGraph `Send` |
+| **4. Timeline** | Puts the summaries in date order | Python |
+| **5. Investigate** | The agent chooses which commits, PRs and issues to read next | Gemini, MCP tools |
+| **6. Dig deeper?** | When the steps run out, the run pauses and asks you | LangGraph `interrupt`, SQLite |
+| **7. Write** | Turns the evidence into a short story with citations | Gemini, Pydantic |
+| **8. Verify** | Checks that every cited commit, PR and issue was really fetched | Python |
+
+### Ideas behind the design
+
+- **No evidence, no claim.** Every claim must cite something the agent fetched during that run. Claims that still fail after the retries are dropped and listed as unresolved.
+- **Fixed budgets.** Limits on commits, diff size, agent steps and LLM calls stop a run from spiralling.
+- **Humans stay in control.** Extra digging needs your approval, and a paused run can be resumed later.
+- **Git text is untrusted.** Anyone can write a commit message, so it is treated as evidence, never as instructions.
+
+## Tech stack
+
+| Technology | Role in GitArc |
 |---|---|
-| **No evidence, no claim** | Every claim must cite a commit, PR or issue fetched during that run. Claims that still fail after the retries are dropped and listed as unresolved. |
-| **Fixed budgets** | Limits on commits, diff size, agent steps and LLM calls stop a run from spiralling. |
-| **You approve extra digging** | When the steps run out, the run pauses and asks. You can quit and resume later. |
-| **GitHub is optional** | PRs and issues add context, but local git history is enough to run. |
+| **LangGraph** | Runs the flow above: parallel steps, retries, pausing and resuming |
+| **LangChain** | Connects the model to its tools and structured output |
+| **Gemini** | Summarises commits, investigates and writes the story |
+| **MCP**, with FastMCP | Gives the agent its tools, and lets apps like Claude Desktop use GitArc |
+| **Pydantic** | Defines and checks the shape of all data |
+| **SQLite** | Saves paused runs |
+| **GitHub API**, with httpx | Fetches pull requests and issues |
+| **LangSmith** | Traces each run for debugging |
+| **Typer** | Powers the command line app |
 
-## Try it today
-
-The git history layer works without an API key. You need [uv](https://docs.astral.sh/uv/) and git.
-
-```bash
-git clone https://github.com/rohan-bhxtia/GitArc.git
-cd GitArc
-uv sync
-```
-
-List the commits that touched a line, newest first. Replace the repo path, file and line number with your own:
-
-```bash
-uv run python -c '
-from gitarc.gitops import line_history
-
-for c in line_history("/path/to/repo", "src/app.py", 42):
-    print(c.sha[:7], c.date[:10], c.subject)
-'
-```
-
-By default, the repo must be inside your home folder. Set `GITARC_ALLOWED_ROOT` to change that.
-
-## Planned interface
-
-**Command line**
-
-```bash
-gitarc why <repo> <file>:<line>[-<end_line>]   # explain a line or a small range
-gitarc resume <thread_id>                      # continue a paused run
-gitarc serve-mcp                               # start the MCP server
-```
-
-**MCP server**, for clients such as Claude Desktop and Cursor
-
-| Tool | What it returns |
-|---|---|
-| `why` | The full cited story for a line |
-| `line_history` | Commits that touched the given lines |
-| `show_commit` | One commit's message and diff |
-| `fetch_pr` | A pull request's description and status |
-| `fetch_issue` | An issue's description and status |
-
-## Project status
+## Progress
 
 - [x] Config, limits and data schemas
 - [x] Git layer: input checks, line history, commit lookup
@@ -131,49 +109,8 @@ gitarc serve-mcp                               # start the MCP server
 - [ ] Investigator agent and story writer
 - [ ] Citation verifier with retries
 - [ ] Pause and resume
-- [ ] CLI
-- [ ] Tests and evals, with measured results published here
-
-**Later:** whole-function explanations, cached summaries, GitLab support and a VS Code extension.
-
-## Configuration
-
-Set these as environment variables or in a `.env` file. Never commit your `.env`.
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `GITARC_ALLOWED_ROOT` | Your home folder | Repos outside this folder are refused |
-| `GITARC_MODEL` | `gemini-flash-latest` | Gemini model for the agent *(planned)* |
-| `GITHUB_TOKEN` | None | Read-only token for PRs and issues *(planned)* |
-| `GITARC_CHECKPOINT_DB` | `.gitarc_checkpoints.sqlite` | Where paused runs are saved *(planned)* |
-
-## Security
-
-Commit messages and PR descriptions can be written by anyone, so they are treated as untrusted.
-
-**In place**
-- Git runs without a shell, with a 10-second timeout
-- Only a short list of git subcommands is allowed
-- Repo and file paths are checked so they can't escape the allowed folder
-- Commit SHAs are checked before they reach git
-
-**Planned**
-- Git and GitHub text is marked as evidence, never as instructions, before the LLM sees it
-- Tests with a planted malicious commit message
-
-## Project layout
-
-```text
-src/gitarc/
-├── config.py     limits and environment settings
-├── schemas.py    data shapes: commits, evidence, claims, story
-└── gitops.py     safe access to git history
-prd.md            full requirements and design
-```
-
-## Built with
-
-[LangGraph](https://github.com/langchain-ai/langgraph) and [LangChain](https://github.com/langchain-ai/langchain) for the agent, Gemini as the model, [FastMCP](https://github.com/jlowin/fastmcp) for the MCP server, [Pydantic](https://github.com/pydantic/pydantic) for schemas, and [Typer](https://github.com/fastapi/typer) for the CLI.
+- [ ] Command line app
+- [ ] Tests and evals
 
 ---
 
