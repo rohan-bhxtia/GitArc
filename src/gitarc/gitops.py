@@ -35,7 +35,7 @@ _FIELD = "\x1f"   # separates fields inside one commit
 _RECORD = "\x1e"  # separates commits
 
 
-# ---------------------------------------------------------------- validation
+# --------------------------------------------------------------- validation
 
 # checks whether the format of SHA is right or not ( it doesnt go to git for that)
 def check_sha(sha: str) -> str:
