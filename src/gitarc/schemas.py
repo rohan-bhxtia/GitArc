@@ -1,8 +1,8 @@
 """Pydantic v2 schemas shared by git ops, the MCP server and the graph."""
 
 from __future__ import annotations  # treat type hints as text, so classes can be referenced before they're defined
-from typing import Literal  # restrict a field to a fixed set of values
-from pydantic import BaseModel, Field  # BaseModel validates data; Field adds defaults and rules
+from typing import Annotated, Literal  # Annotated attaches rules to a type; Literal restricts a field to a fixed set of values
+from pydantic import BaseModel, Field, StringConstraints  # BaseModel validates data; Field adds defaults and rules; StringConstraints adds string rules
 
 
 # What: one commit from git history.
@@ -24,6 +24,20 @@ class CommitRef(BaseModel):
 class GitHubRepo(BaseModel):
     owner: str  # user or org, e.g. "langchain-ai"
     repo: str  # repo name, e.g. "langgraph"
+
+
+# A GitHub owner or repo name: letters, numbers, _ . - (1-100 chars). Blocks "/" so "../" can't reach the URL.
+GitHubName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,100}$")]
+
+
+# What: a validated owner/repo/PR-or-issue number.
+# Why: checks input before it goes into a GitHub API URL (used by github._check).
+class GitHubRef(BaseModel):
+    """A validated owner/repo/number before it goes into a URL."""
+
+    owner: GitHubName
+    repo: GitHubName
+    number: int = Field(ge=1)  # PR/issue numbers start at 1
 
 
 # What: the LLM's summary of one commit.

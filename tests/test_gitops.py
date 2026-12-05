@@ -1,3 +1,5 @@
+"""my local git investigator"""
+
 import pytest
 
 from gitarc import gitops
