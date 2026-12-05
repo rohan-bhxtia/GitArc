@@ -37,7 +37,7 @@ _RECORD = "\x1e"  # separates commits
 
 # --------------------------------------------------------------- validation
 
-# checks whether the format of SHA is right or not ( it doesnt go to git for that)
+# 1. checks whether the format of SHA is right or not ( it doesnt go to git for that)
 def check_sha(sha: str) -> str:
     sha = (sha or "").strip().lower()
     if not SHA_RE.fullmatch(sha):
@@ -45,7 +45,7 @@ def check_sha(sha: str) -> str:
     return sha
 
 
-# What it does: security block checks the repo folder is allowed or not.
+# 2. What it does: security block checks the repo folder is allowed or not.
 # Why we need it: keeps the tool from reading folders it shouldn't.
 # How it works: check the folder is allowed -> check it's a git repo -> find its top folder.
 def resolve_repo(repo: str | Path) -> Path:
@@ -65,7 +65,7 @@ def resolve_repo(repo: str | Path) -> Path:
     return top
 
 
-# What it does: checks a file is inside the repo, and returns its path from the repo's top folder.
+# 3. What it does: checks a file is inside the repo, and returns its path from the repo's top folder.
 # Why we need it: blocks tricks like "../../secrets.txt".
 def resolve_file(repo: Path, file: str) -> str:
     """Path relative to the repo; refuses anything outside it."""
@@ -81,14 +81,14 @@ def resolve_file(repo: Path, file: str) -> str:
     return full.relative_to(repo).as_posix()
 
 
-# What it does: counts the lines in a file.
+# 4. What it does: counts the lines in a file.
 # Why we need it: so we can refuse "line 500" when the file has only 100 lines.
 def count_lines(repo: Path, rel_file: str) -> int:
     with open(repo / rel_file, "rb") as fh:
         return sum(1 for _ in fh)
 
 
-# What it does: runs all the checks together: repo, file and line numbers.
+# 5. What it does: runs all the checks together: repo, file and line numbers.
 # Why we need it: bad input fails right away, before we spend any AI calls.
 def validate_target(repo: str | Path, file: str, start: int, end: int | None = None):
     """Validate everything up front. Returns (repo_path, rel_file, start, end)."""
@@ -107,7 +107,7 @@ def validate_target(repo: str | Path, file: str, start: int, end: int | None = N
 
 # ------------------------------------------------- the one place git runs
 
-# What it does: checks a git command is on the ALLOWED list.
+# 6. What it does: checks a git command is on the ALLOWED list.
 # Why we need it: it's the guard at the door. Not on the list, not allowed in.
 def _check_allowed(args: list[str]) -> None:
     if not args:
@@ -119,7 +119,7 @@ def _check_allowed(args: list[str]) -> None:
     raise GitOpsError(f"git subcommand not allowed: {args[0]!r}")
 
 
-# What it does: actually runs git and returns the result.
+# 7. What it does: actually runs git and returns the result.
 # Why we need it: one shared runner, so the guard and timeout are never forgotten.
 # check=True: raise an error if git fails. check=False: let the caller decide.
 # How it works: ask the guard -> build the command -> run it with a time limit -> report any error.
@@ -145,7 +145,7 @@ def _run_raw(repo: Path, args: list[str], check: bool = True) -> subprocess.Comp
     return proc
 
 
-# What it does: checks the repo, runs one allowed git command, and returns its text.
+# 8. What it does: checks the repo, runs one allowed git command, and returns its text.
 # Why we need it: the version other files can use, since _run_raw doesn't check the repo.
 def run_git(repo: str | Path, args: list[str]) -> str:
     """Public entry point: validate the repo, then run an allow-listed command."""
@@ -154,7 +154,7 @@ def run_git(repo: str | Path, args: list[str]) -> str:
 
 # ---------------------------------------------------------------- operations
 
-# What it does: cuts long text, and tells us whether it was cut.
+# 9. What it does: cuts long text, and tells us whether it was cut.
 # Why we need it: huge diffs cost too much to send to the AI.
 def _truncate(text: str, max_lines: int) -> tuple[str, bool]:
     lines = text.splitlines()
@@ -164,7 +164,7 @@ def _truncate(text: str, max_lines: int) -> tuple[str, bool]:
     return "\n".join(kept), True
 
 
-# What it does: finds the commits that changed the given lines, newest first.
+# 10. What it does: finds the commits that changed the given lines, newest first.
 # Why we need it: this is the heart of the tool. The whole story starts from this list.
 # How it works: check input -> run git log on those lines -> split the text into commits.
 def line_history(repo: str | Path, file: str, start: int, end: int | None = None,
@@ -190,7 +190,7 @@ def line_history(repo: str | Path, file: str, start: int, end: int | None = None
     return commits
 
 
-# What it does: same safety checks as resolve_file, but the file may be deleted by now.
+# 11. What it does: same safety checks as resolve_file, but the file may be deleted by now.
 # Why we need it: old commits often touch files that no longer exist.
 def resolve_file_any_rev(repo: Path, file: str) -> str:
     """Like resolve_file, but the file may no longer exist today."""
@@ -202,7 +202,7 @@ def resolve_file_any_rev(repo: Path, file: str) -> str:
     return full.relative_to(repo).as_posix()
 
 
-# What it does: opens one commit and returns its message and code changes.
+# 12. What it does: opens one commit and returns its message and code changes.
 # Why we need it: the AI agent uses it to look closer at a commit.
 # How it works: check input -> run git show -> cut it if too long -> return it with the full SHA.
 def show_commit(repo: str | Path, sha: str, file: str | None = None,
@@ -221,7 +221,7 @@ def show_commit(repo: str | Path, sha: str, file: str | None = None,
     return {"sha": full_sha, "text": text, "truncated": truncated}
 
 
-# What it does: answers yes or no: is this a real commit in this repo?
+# 13. What it does: answers yes or no: is this a real commit in this repo?
 # Why we need it: the AI can make up SHAs, and this catches the fake ones.
 def commit_exists(repo: str | Path, sha: str) -> bool:
     """Does this SHA name a real commit? (used by the citation verifier)"""
@@ -236,7 +236,7 @@ def commit_exists(repo: str | Path, sha: str) -> bool:
 _GH_RE = re.compile(r"github\.com[:/]+([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
 
-# What it does: finds which GitHub repo this folder is linked to.
+# 14. What it does: finds which GitHub repo this folder is linked to.
 # Why we need it: we need the owner and repo name to fetch PRs and issues.
 def github_remote(repo: str | Path) -> GitHubRepo | None:
     """owner/repo from `origin`, if it is a GitHub remote."""
