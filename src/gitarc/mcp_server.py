@@ -6,7 +6,7 @@ from fastmcp import FastMCP
 
 from gitarc import config, github, gitops
 
-mcp = FastMCP(
+mcp = FastMCP( 
     "gitarc",
     instructions=(
         "Read-only tools for explaining why a line of code exists. "
