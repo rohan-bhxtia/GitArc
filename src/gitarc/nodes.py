@@ -47,7 +47,7 @@ def commit_text(c: dict) -> str:
     return (f"commit {c['sha']}\nAuthor: {c['author']}\nDate: {c['date']}\n\n"
             f"{c['subject']}\n\n{c['body']}\n\n{c['diff']}").strip()
 
-
+#inds all Git commits that modified a particular file and line range.
 def line_history(state: State) -> dict:
     commits = [c.model_dump() for c in
                gitops.line_history(state["repo"], state["file"], state["start"], state["end"])]

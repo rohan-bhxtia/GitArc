@@ -23,7 +23,7 @@ SUBPROCESS_TIMEOUT_S = 10
 HTTP_TIMEOUT_S = 10
 
 # --- Environment ---
-MODEL_NAME = os.getenv("GITARC_MODEL", "gemini-flash-latest")
+MODEL_NAME = os.getenv("GITARC_MODEL", "gemini-3.5-flash-lite")
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN") or None
 
 
