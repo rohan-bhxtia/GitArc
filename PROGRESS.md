@@ -59,13 +59,50 @@ One section per build block. Branch: `v0.1.0`.
 
 ---
 
-## B3: Map-reduce over commits — ⏳ upcoming
+## B3: Map-reduce over commits — ✅ done (2026-12-08)
 
 - **Goal:** Given `file:line`, get its commits, have Gemini summarise each commit in parallel (LangGraph `Send`), then merge the summaries into a timeline.
-- **Files planned (in order):** `llm.py` → `prompts.py` → `state.py` → `nodes.py` → `graph.py`, plus tests.
-- **Stack:** LangGraph, `langchain-google-genai` (`gemini-flash-latest`), pydantic structured output (`CommitSummary`, `TimelineEntry`), and a fake model for tests.
-- **Needs:** `GOOGLE_API_KEY` in `.env`.
+- **Files:**
+  - `src/gitarc/llm.py`: lazy `get_model()` (`ChatGoogleGenerativeAI`, model from `config.MODEL_NAME`, `max_retries=4`, `timeout=60`) and `set_model()` so tests can swap in a fake.
+  - `src/gitarc/prompts.py`: `UNTRUSTED_RULES`, `wrap()` (puts git/GitHub text inside `<untrusted_evidence id=…>` and escapes fake closing tags), `SUMMARIZE_SYSTEM`.
+  - `src/gitarc/state.py`: the graph `State` (TypedDict) with reducers: `summaries` and `notes` append (`add`), `evidence` merges (`merge`), `llm_calls` sums (`add`), `messages` uses `add_messages`. Also `SummaryTask`, the payload for each parallel branch. B4–B6 fields are declared already.
+  - `src/gitarc/nodes.py`: `validate_target` and `line_history` (no LLM), `fan_out` (one `Send` per commit), `summarize_commit` (LLM, structured output `SummaryOut`), `build_timeline` (no LLM, oldest first), `timeline_text`.
+  - `src/gitarc/graph.py`: `build_graph()`: START → validate_target → (error → END) → line_history → Send × N → summarize_commit → build_timeline → END.
+  - `tests/__init__.py`, `tests/fakes.py` (`FakeModel` with `with_structured_output`), `tests/test_graph.py` (3 tests).
+- **How they connect:**
+  - `nodes` uses `gitops` (git), `llm` (model), `prompts` (wrap + system prompt), `schemas.CommitSummary` and `state`. `graph` wires the `nodes` functions together.
+  - Every commit from `line_history` becomes citable evidence with id `commit:<first 12 chars of sha>`.
+  - Commit text reaches Gemini only inside `<untrusted_evidence>` tags.
+  - PR/issue numbers that Gemini returns are kept only if they really appear in the commit message (no hallucinated refs). If none are returned, numbers like `(#1532)` in the subject count as PRs.
+  - If a Gemini call fails, `summarize_commit` falls back to the commit subject and adds a note, so the run never crashes.
+  - Bad input stops at `validate_target` with zero LLM calls.
+- **Commands run, and how to test:**
+  ```bash
+  uv run pytest -q                    # 38 passed (35 + 3 graph tests)
+  uv run python -c "from gitarc.llm import get_model; print(get_model().invoke('Reply with just: gitarc ok').text)"
+  git clone https://github.com/encode/httpx ~/repos/httpx
+  uv run python -c "
+  import asyncio, time
+  from gitarc.graph import build_graph
+  t = time.time()
+  out = asyncio.run(build_graph().ainvoke({'repo': '~/repos/httpx', 'file': 'httpx/_client.py', 'start': 401, 'llm_calls': 0}, {'max_concurrency': 2}))
+  for e in out['timeline']: print(e['date'][:10], e['sha'][:10], e['event'][:110])
+  print(out['llm_calls'], 'LLM calls,', round(time.time()-t,1), 's; notes:', out.get('notes'))"
+  ```
+- **Result:** 38 tests pass. Real run on encode/httpx `httpx/_client.py:401`: 8 commits (2019-08-01 `9142a893ff` → 2021-03-24 `6cb1672459`), 8 real Gemini summaries, 8 LLM calls, 22.3 s, `notes: []`.
+- **Decisions / notes:**
+  - **Model:** `gemini-3.5-flash-lite` (the `config.py` default). On this key, `gemini-flash-latest` timed out (504), `gemini-2.5-flash` and `gemini-2.5-flash-lite` returned 404, and `gemini-3.1-flash-lite` was overloaded (503). The model ignores `temperature`, so the warning about it is harmless.
+  - **Rate limits:** sending all 8 summaries at once hit the free-tier limit, and every summary fell back to the commit subject. `{'max_concurrency': 2}` fixed it. Plan: add `MAX_PARALLEL_LLM = 2` to `config.py` and pass it from the CLI.
+  - `AIMessage.content` can be a list of blocks (text plus a thinking signature), so use `.text` to get plain text.
+  - **Still to tidy:** `.env.example` says `gemini-flash-lite-latest` while `config.py` uses `gemini-3.5-flash-lite`. Pick one.
 
 ---
 
-**Next step:** write `llm.py` and run the "gitarc ok" check.
+## B4: Investigator + story — ⏳ upcoming
+
+- **Goal:** A ReAct investigator reads the timeline and chooses which evidence to fetch (`show_commit`, `fetch_pr`, `fetch_issue`) through the MCP server, with a 4-step budget. Then `write_story` writes a cited `Story`.
+- **Needs:** B3 committed and pushed.
+
+---
+
+**Next step:** add `MAX_PARALLEL_LLM = 2` to `config.py`, commit and push B3, then start B4.
