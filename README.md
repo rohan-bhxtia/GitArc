@@ -36,6 +36,12 @@ GitArc will do that digging for you. Give it a file and a line number, and it wi
 
 <sub>Example of the planned output. The commits and PRs are made up.</sub>
 
+**First real run** (Dec 2026), on line 401 of `httpx/_client.py` in [encode/httpx](https://github.com/encode/httpx):
+
+> Lines around line 401 merge a relative request URL with the client's `base_url` by concatenating raw paths rather than using URL joining. This stops relative paths containing colons (such as `sub:path`) from being treated as absolute URLs, fixing issue #1498 in pull request #1532.
+
+<sub>The agent read 8 commits, then chose to fetch PR #1532 and issue #1498. 4 agent steps, 13 LLM calls, about 19 seconds. Citation checks are not built yet.</sub>
+
 ## How it works
 
 **The LLM interprets. Plain code fetches and verifies.**
@@ -103,14 +109,14 @@ flowchart TD
 
 - [x] Config, limits and data schemas
 - [x] Git layer: input checks, line history, commit lookup
-- [ ] GitHub PR and issue fetching
-- [ ] MCP server
-- [ ] Commit summaries and timeline
-- [ ] Investigator agent and story writer
+- [x] GitHub PR and issue fetching
+- [x] MCP server
+- [x] Commit summaries and timeline
+- [x] Investigator agent and story writer
 - [ ] Citation verifier with retries
 - [ ] Pause and resume
 - [ ] Command line app
-- [ ] Tests and evals
+- [ ] Tests and evals (55 unit tests so far)
 
 ---
 

@@ -92,17 +92,56 @@ One section per build block. Branch: `v0.1.0`.
 - **Result:** 38 tests pass. Real run on encode/httpx `httpx/_client.py:401`: 8 commits (2019-08-01 `9142a893ff` → 2021-03-24 `6cb1672459`), 8 real Gemini summaries, 8 LLM calls, 22.3 s, `notes: []`.
 - **Decisions / notes:**
   - **Model:** `gemini-3.5-flash-lite` (the `config.py` default). On this key, `gemini-flash-latest` timed out (504), `gemini-2.5-flash` and `gemini-2.5-flash-lite` returned 404, and `gemini-3.1-flash-lite` was overloaded (503). The model ignores `temperature`, so the warning about it is harmless.
-  - **Rate limits:** sending all 8 summaries at once hit the free-tier limit, and every summary fell back to the commit subject. `{'max_concurrency': 2}` fixed it. Plan: add `MAX_PARALLEL_LLM = 2` to `config.py` and pass it from the CLI.
+  - **Rate limits:** sending all 8 summaries at once hit the free-tier limit, and every summary fell back to the commit subject. `{'max_concurrency': 2}` fixed it. `MAX_PARALLEL_LLM = 2` is now in `config.py` (commit `5b9867d`).
   - `AIMessage.content` can be a list of blocks (text plus a thinking signature), so use `.text` to get plain text.
-  - **Still to tidy:** `.env.example` says `gemini-flash-lite-latest` while `config.py` uses `gemini-3.5-flash-lite`. Pick one.
+  - `.env.example` and `config.py` now both default to `gemini-3.5-flash-lite`.
 
 ---
 
-## B4: Investigator + story — ⏳ upcoming
+## B4: Investigator + story — ✅ done (2026-12-09)
 
-- **Goal:** A ReAct investigator reads the timeline and chooses which evidence to fetch (`show_commit`, `fetch_pr`, `fetch_issue`) through the MCP server, with a 4-step budget. Then `write_story` writes a cited `Story`.
-- **Needs:** B3 committed and pushed.
+- **Goal:** A ReAct investigator reads the timeline and chooses which evidence to fetch (`show_commit`, `fetch_pr`, `fetch_issue`) through gitarc's own MCP server, with a 4-step budget. Then `write_story` writes a cited `Story`.
+- **Files:**
+  - `src/gitarc/mcp_client.py`: the agent's side of MCP. `make_client()` uses a FastMCP `Client` over stdio (`python -m gitarc.mcp_server`), or in memory when `GITARC_MCP_TRANSPORT=memory` (tests). `to_tool_spec()` turns MCP tools into Gemini tool specs and hides `repo`, `owner`, `file` and `max_lines`. `inject()` fills those from validated state, so the LLM only picks a SHA or a number. Also `FINISH_TOOL`, `list_agent_tools(has_github)` and `call()`, which always returns a dict (`{"error": ...}` on failure).
+  - `src/gitarc/prompts.py`: adds `INVESTIGATOR_SYSTEM` and `WRITER_SYSTEM`, both including `UNTRUSTED_RULES`.
+  - `src/gitarc/nodes.py`: `investigator` (LLM with `bind_tools`, 1 step per call, keeps 1 LLM call for the writer; `finish` or a plain answer ends the loop; an LLM error ends it with a note), `route_after_investigator`, `tools` (runs the calls through MCP and stores evidence `commit:<sha12>`, `pr:N`, `issue:N`, sent back to Gemini wrapped as untrusted; a bad SHA becomes a "Tool error" message), `route_after_tools` (stops at the step budget), `WriterOut` and `write_story` (structured output; falls back to one claim per timeline commit if the call cap is hit or Gemini fails; adds an unresolved note if the investigator did not resolve).
+  - `src/gitarc/graph.py`: build_timeline → investigator ⇄ tools (until `finish` or 4 steps) → write_story → END.
+  - `tests/fakes.py`: `FakeModel` now also fakes `bind_tools` (`on_tools`), with `call()` and `ai()` helpers.
+  - Tests: `tests/test_mcp_client.py` (4), `tests/test_prompts.py` (2), `tests/test_investigator.py` (6), `tests/test_write_story.py` (3), `tests/test_graph.py` (rewritten, 5).
+- **How they connect:**
+  - The agent never touches git or GitHub directly. Every fetch goes `nodes.tools` → `mcp_client` → `mcp_server` → `gitops` / `github`.
+  - Repo, owner and file come from `validate_target`, not from the LLM, so it can't point a tool at another repo.
+  - Everything fetched lands in `state["evidence"]`. `write_story` gets the list of valid ids and must cite them. B5 will check those citations.
+- **Commands run, and how to test:**
+  ```bash
+  uv run pytest -q          # 55 passed
+  uv run python -c "
+  import asyncio, time
+  from gitarc import config
+  from gitarc.graph import build_graph
+  t = time.time()
+  out = asyncio.run(build_graph().ainvoke(
+      {'repo': '~/repos/httpx', 'file': 'httpx/_client.py', 'start': 401, 'llm_calls': 0},
+      {'max_concurrency': config.MAX_PARALLEL_LLM, 'recursion_limit': 50}))
+  s = out['story']
+  print('SUMMARY:', s['summary'])
+  for c in s['claims']: print(' -', c['text'][:140], c['evidence_ids'])
+  print('EVIDENCE:', list(out['evidence']))
+  print(out['steps_used'], 'steps,', out['llm_calls'], 'LLM calls,', round(time.time()-t,1), 's')"
+  ```
+- **Result:** 55 tests pass. Real run on encode/httpx `httpx/_client.py:401`: 4 steps, 13 LLM calls, 18.9 s, nothing unresolved. Evidence: 8 commits + `pr:1532` + `issue:1498`. The story says the line joins `base_url`'s raw path with the relative raw path so paths with colons (like `/sub:path`) aren't parsed as absolute URLs, fixing issue #1498 in PR #1532. Claims cite `commit:6cb1672459b0`, `pr:1532` and `issue:1498`.
+- **Commits:** `f67d275` (MCP client + prompts), `d971fd9` (nodes + graph wiring).
+- **Decisions / notes:**
+  - `langchain-mcp-adapters` conflicts with fastmcp 4, so we convert MCP tools to Gemini tool specs ourselves.
+  - Each investigator and tools round starts a new stdio MCP server (about 1 s each). Fine for now; we can reuse one connection later.
+  - fastmcp 4 renamed `Tool.inputSchema` to `input_schema`.
 
 ---
 
-**Next step:** add `MAX_PARALLEL_LLM = 2` to `config.py`, commit and push B3, then start B4.
+## B5: Citation verification — ⏳ next
+
+- **Goal:** `verify_citations` checks that every cited commit, PR and issue was really fetched (and every SHA exists), sends the story back for up to 2 retries, then drops what still fails into `unresolved`. Plus a prompt-injection test.
+
+---
+
+**Next step:** start B5.
