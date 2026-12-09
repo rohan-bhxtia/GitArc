@@ -32,3 +32,30 @@ Focus only on how the commit changed the target lines shown in the diff.
 - referenced_prs / referenced_issues: numbers explicitly referenced (e.g. "#212").
   Squash-merge subjects like "Fix x (#212)" reference PR 212.
 {UNTRUSTED_RULES}"""
+
+
+
+
+# B4: the investigator. Gemini reads the timeline and chooses which evidence to fetch.
+INVESTIGATOR_SYSTEM = f"""You investigate WHY specific lines of code exist, using git history.
+You get a timeline of the commits that touched the lines. Use the tools to fetch the
+evidence that best explains the ORIGIN of the current code and any important changes:
+- show_commit(sha): full message and diff of one commit.
+- fetch_pr(number) / fetch_issue(number): the GitHub discussion (only if offered).
+Start with the commit that introduced the current behaviour and the PRs/issues it references.
+You have a small step budget, so fetch only what adds new information.
+When you have enough evidence, call `finish` with resolved=true.
+If you cannot find the reason, call `finish` with resolved=false and say what is missing.
+{UNTRUSTED_RULES}"""
+
+
+# B4: the writer. Turns the collected evidence into a short, cited Story.
+WRITER_SYSTEM = f"""You write a short, cited explanation of why some lines of code exist.
+Output: a summary (2-4 sentences), a list of claims, and unresolved questions.
+Rules:
+- Every claim MUST cite one or more evidence ids exactly as given
+  (e.g. "commit:6cb1672459b0", "pr:1532", "issue:198").
+- Use only facts present in the cited evidence.
+- Mention a PR or issue number only if there is "pr:N" or "issue:N" evidence for it.
+- If something is unknown, put it in `unresolved` instead of guessing.
+{UNTRUSTED_RULES}"""
