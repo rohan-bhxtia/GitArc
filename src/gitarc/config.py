@@ -16,6 +16,7 @@ MAX_RANGE_LINES = 20     # max lines a user can ask about
 INVESTIGATOR_STEPS = 4   # agent tool rounds
 EXTRA_STEPS = 4          # added if the user says "dig deeper"
 MAX_LLM_CALLS = 25       # hard cap per run
+MAX_PARALLEL_LLM = 2     # Maximum concurrent Gemini calls
 MAX_VERIFY_RETRIES = 2   # citation-check retries
 MAX_BODY_CHARS = 4000    # PR / issue body truncation
 
