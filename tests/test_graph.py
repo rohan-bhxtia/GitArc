@@ -50,7 +50,12 @@ async def test_parallel_summaries_become_timeline(toy_repo):
     out = await build_graph().ainvoke(inputs(toy_repo))
 
     assert len(summary_calls(model)) == 3        # one LLM call per commit
-    assert out["llm_calls"] == 3 + 1 + 1         # 3 summaries + investigator + writer
+    # 3 summaries + investigator + writer + 2 writer retries (B5): the fake story cites
+    # pr:212, which was never fetched in this test, so the verifier rejects it twice...
+    assert out["llm_calls"] == 3 + 1 + 1 + 2
+    assert out["retries"] == 2
+    assert out["story"]["claims"] == []          # ...then drops the claim
+    assert out["story"]["unresolved"][-1] == "Unverified claim removed: Added to fix a race"
     assert len(out["summaries"]) == 3            # reducer appended, nothing overwritten
     dates = [t["date"] for t in out["timeline"]]
     assert dates == sorted(dates)                # oldest first

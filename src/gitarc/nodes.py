@@ -9,9 +9,10 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
-from gitarc import config, gitops, llm, mcp_client, prompts
+from gitarc import config, gitops, llm, mcp_client, prompts, verify
 from gitarc.schemas import Claim, CommitSummary, Story
 from gitarc.state import State, SummaryTask
+
 
 # Matches "#123"-style PR/issue numbers in commit messages.
 REF_RE = re.compile(r"#(\d{1,7})\b")
@@ -287,6 +288,10 @@ async def write_story(state: State) -> dict:
         "Investigator notes:\n" + ("\n".join(state.get("notes", [])) or "(none)"),
         "Evidence:\n" + (ev_text or "(none)"),
     ]))]
+    if state.get("verify_errors"):  # B5: a retry. Tell the writer exactly what failed.
+        msgs.append(HumanMessage("Your previous story failed the citation check:\n- "
+                                 + "\n- ".join(state["verify_errors"])
+                                 + "\nWrite it again. Fix or remove every claim listed above."))    
     calls = 0
     if state.get("llm_calls", 0) >= config.MAX_LLM_CALLS:
         story = _fallback_story(state, "LLM call cap reached")
@@ -299,5 +304,26 @@ async def write_story(state: State) -> dict:
     if not state.get("resolved"):
         story["unresolved"].append("The investigator did not confirm the reason with evidence.")
     story["timeline"] = state.get("timeline", [])
-    # Story() checks the shape (e.g. every claim cites at least one id). B5 checks the ids are real.
+       # Story() checks the shape (e.g. every claim cites at least one id). verify_citations checks the ids are real.
     return {"story": Story(**story).model_dump(), "llm_calls": calls}
+
+
+# ---------------------------------------------------------------- 8. verify_citations (no LLM)
+
+# Runs after write_story. Checks every citation with verify.check_story.
+# Pass -> END. Fail -> back to write_story with the errors (max MAX_VERIFY_RETRIES times).
+# Still failing after that -> drop the bad claims into `unresolved` and END.
+def verify_citations(state: State) -> dict:
+    story, evidence = state["story"], state.get("evidence", {})
+    errors = verify.check_story(story, evidence, state["repo"])
+    if not errors:
+        return {"verify_errors": []}
+    retries = state.get("retries", 0)
+    if retries < config.MAX_VERIFY_RETRIES and state.get("llm_calls", 0) < config.MAX_LLM_CALLS:
+        return {"verify_errors": errors, "retries": retries + 1}
+    return {"story": verify.drop_unverified(story, evidence, state["repo"]), "verify_errors": []}
+
+
+# Router after verify_citations: errors left means "try again", else we're done.
+def route_after_verify(state: State) -> str:
+    return "write_story" if state.get("verify_errors") else "end"

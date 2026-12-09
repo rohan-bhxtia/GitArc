@@ -19,6 +19,7 @@ def build_graph(checkpointer=None):
     g.add_node("investigator", nodes.investigator)
     g.add_node("tools", nodes.tools)
     g.add_node("write_story", nodes.write_story)
+    g.add_node("verify_citations", nodes.verify_citations)
 
  #the structure of wf , where its starting and where ending   
     g.add_edge(START, "validate_target")
@@ -35,5 +36,9 @@ def build_graph(checkpointer=None):
     g.add_edge("build_timeline", "investigator")
     g.add_conditional_edges("investigator", nodes.route_after_investigator, ["tools", "write_story"])
     g.add_conditional_edges("tools", nodes.route_after_tools, ["investigator", "write_story"])
-    g.add_edge("write_story", END)  # B5 will put verify_citations here
+    
+    # B5: check every citation; send the story back to the writer if any is fake.
+    g.add_edge("write_story", "verify_citations")
+    g.add_conditional_edges("verify_citations", nodes.route_after_verify,
+                            {"write_story": "write_story", "end": END})
     return g.compile(checkpointer=checkpointer)
