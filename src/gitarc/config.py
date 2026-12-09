@@ -37,3 +37,7 @@ def allowed_root() -> Path:
 
 CHECKPOINT_DB = Path(os.getenv("GITARC_CHECKPOINT_DB", ".gitarc_checkpoints.sqlite"))
 OUTPUT_DIR = Path("output")
+
+# --- API (FastAPI) ---
+# Browser origins allowed to call the API (the React dev server). Comma separated.
+CORS_ORIGINS = os.getenv("GITARC_CORS_ORIGINS", "http://localhost:5173").split(",")
