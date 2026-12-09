@@ -8,7 +8,7 @@
 | **Status** | Approved for build |
 | **Build window** | 1 day + 1 night (~16–18 focused hours) |
 | **Type** | Portfolio project — GenAI agent engineering (LangGraph, MCP, evals) |
-| **Version** | v0.1 (MVP) |
+| **Version** | v0.1 (MVP), scope revised 2026-12-09: human-in-the-loop and the CLI dropped; FastAPI + React UI added |
 
 ---
 
@@ -44,7 +44,7 @@ GitArc takes a `file:line` and returns a short, cited story:
 Every claim cites a real commit SHA or PR that the agent actually read. Claims without evidence are rejected.
 
 It works two ways:
-- **CLI:** `gitarc why <repo> <file>:<line>`
+- **Web app:** a React UI calls a FastAPI backend (`POST /why/stream`) and shows live progress, then the cited story.
 - **MCP server:** any MCP client (Claude Desktop, Cursor) can call `why` and the underlying git tools.
 
 ## 3. Users
@@ -63,13 +63,15 @@ It works two ways:
 - G2. Every claim in the output is backed by evidence the agent actually retrieved.
 - G3. Use GitHub PR/issue context when available; work from local git alone when not.
 - G4. Expose the capability as an MCP server usable from Claude Desktop.
-- G5. Pause for human approval before spending extra budget on deep history.
+- G5. Show the run live: stream every step (commits found, summaries, evidence fetched, citation check) to a web UI.
 - G6. Ship with a small, honest eval suite and tracing.
 
 ### Non-goals (MVP)
 - Whole-function or whole-file explanations
 - GitLab, Bitbucket, Jira, or Slack sources
-- Web UI or IDE extension
+- IDE extension
+- Human-in-the-loop pauses and resumable runs (dropped 2026-12-09)
+- Command line app (dropped 2026-12-09)
 - Remote or hosted MCP deployment and OAuth
 - Long-term memory or caching across runs
 - Modifying any repository (the tool is strictly read-only)
@@ -78,9 +80,9 @@ It works two ways:
 
 | ID | Story | Acceptance |
 |---|---|---|
-| US1 | As a developer, I run `gitarc why ./repo src/auth.py:142` and get a cited story | Markdown story + timeline + citation list printed |
-| US2 | As a developer, when the agent runs out of budget, it asks before digging deeper | Run pauses with a yes/no prompt; state is saved |
-| US3 | As a developer, I can quit at the pause and resume later | `gitarc resume <thread_id>` continues from the pause |
+| US1 | As a developer, I enter a repo, file and line in the web UI and get a cited story | Story + timeline + citation list shown |
+| US2 | As a developer, I see what the agent is doing while it runs | Each step appears live (e.g. "Summarised commit 3/8", "Fetched pr:1532") |
+| US3 | As a developer, when the agent runs out of budget, I still get an answer | The story is written from the evidence so far, and the gap is listed under `unresolved` |
 | US4 | As a Claude Desktop user, I ask "why does line 142 of auth.py exist?" and Claude calls my server | Claude's answer cites SHAs from the tool result |
 | US5 | As a developer, I can trust the citations | Every SHA and PR in the output exists and was fetched in this run |
 | US6 | As a developer, a malicious commit message cannot hijack the agent | Planted "ignore previous instructions" text has no effect on behaviour |
@@ -112,11 +114,10 @@ It works two ways:
 - FR4.3 Step budget: `INVESTIGATOR_STEPS = 4`.
 - FR4.4 Every tool result is stored in `state.evidence` with a unique `evidence_id`.
 
-### FR5 — Human-in-the-loop budget extension
-- FR5.1 If the budget is exhausted and the investigator marks the question unresolved, the graph calls `interrupt()` with the message: *"History is incomplete. Dig deeper? (+4 steps, ~N LLM calls)"*.
-- FR5.2 Yes → budget +4, once per run. No → continue to the story, with a note that deeper history was not investigated.
-- FR5.3 Run state is persisted by a SQLite checkpointer, so the pause survives a process exit.
-- FR5.4 In MCP mode (non-interactive), the default answer is **No** and the story says so.
+### FR5 — Budget exhaustion (no human-in-the-loop)
+- FR5.1 When the step budget is used up and the investigator has not finished, the graph goes straight to `write_story` with the evidence gathered so far.
+- FR5.2 The story then lists "The investigator did not confirm the reason with evidence." under `unresolved`.
+- FR5.3 There is no pause, approval prompt, checkpointer or resume. (The original "dig deeper?" `interrupt` design was dropped on 2026-12-09.)
 
 ### FR6 — Story writing (structured output)
 - FR6.1 Output schema:
@@ -146,13 +147,15 @@ It works two ways:
 - FR8.3 The agent consumes `show_commit`, `fetch_pr` and `fetch_issue` through an MCP client: LangChain's MCP adapter, falling back to the plain MCP Python SDK client.
 - FR8.4 The server is registered in Claude Desktop's config for the demo.
 
-### FR9 — CLI
+### FR9 — HTTP API (FastAPI)
 ```
-gitarc why <repo> <file>:<line>[-<end_line>]   # run, may pause
-gitarc resume <thread_id>                       # continue a paused run
-gitarc serve-mcp                                # start the MCP server (stdio)
+GET  /health          # {status, model}
+POST /why/stream      # body {repo, file, line, end_line?} -> Server-Sent Events
 ```
-Output: a story in markdown to stdout, optionally saved to `output/<repo>_<file>_<line>.md`.
+- FR9.1 `/why/stream` sends one `progress` event per graph step (`{node, message}`), then one `story` event (`{story, evidence_ids, notes, llm_calls, steps_used, retries}`), or an `error` event (`{detail}`).
+- FR9.2 The body is validated by Pydantic (`line >= 1`, else 422). Repo paths still go through `GITARC_ALLOWED_ROOT`.
+- FR9.3 CORS allows the React dev server (`GITARC_CORS_ORIGINS`, default `http://localhost:5173`).
+- FR9.4 A React UI (Vite) reads the stream with `fetch()` and shows progress, then the story.
 
 ## 7. Architecture
 
@@ -176,9 +179,7 @@ build_timeline                       (reduce)
   ▼
 investigator ⇄ tools (MCP: show_commit / fetch_pr / fetch_issue)
   │
-  ├─ budget exhausted & unresolved ──▶ ⏸ interrupt("dig deeper?")
-  │                                       ├─ yes → investigator (+4 steps)
-  │                                       └─ no  → write_story
+  │  (finished, or budget exhausted)
   ▼
 write_story                          (structured output)
   │
@@ -235,14 +236,14 @@ END → Story
 | Layer | Choice | Why |
 |---|---|---|
 | Language / tooling | Python 3.12, `uv` | Same as ClauseLens |
-| Agent orchestration | LangGraph v1.x | State, `Send` fan-out, conditional edges, `interrupt`, checkpointer |
+| Agent orchestration | LangGraph v1.x | State, `Send` fan-out, conditional edges, streaming (`astream`) |
 | Agent building blocks | LangChain v1.x | Chat model wrapper, tool binding, structured output |
 | LLM | Gemini (free tier) via `langchain-google-genai` | Only available key; cost = ₹0 |
 | MCP | FastMCP (server); LangChain MCP adapter or plain MCP SDK (client) | Tool protocol, Claude Desktop demo |
-| Checkpointer | LangGraph SQLite saver | Resume after a pause |
 | Schemas | Pydantic v2 | Structured outputs + validation |
 | GitHub API | `httpx` | Simple, timeouts built in |
-| CLI | Typer | Minimal |
+| API | FastAPI + uvicorn | HTTP backend, Server-Sent Events progress stream |
+| UI | React (Vite) | Enter a line, watch progress, read the cited story |
 | Tracing | LangSmith (env-var setup) | Per-node and per-tool traces |
 | Tests | pytest | Unit + eval runner |
 
@@ -261,8 +262,8 @@ gitarc/
 │   ├── llm.py            # Gemini model + call counter
 │   ├── prompts.py        # system prompts incl. untrusted-evidence rules
 │   ├── nodes.py          # one function per graph node
-│   ├── graph.py          # StateGraph wiring, Send, retry edge, interrupt, checkpointer
-│   └── cli.py            # why / resume / serve-mcp
+│   ├── graph.py          # StateGraph wiring, Send, retry edge
+│   └── api.py            # FastAPI: /health, /why/stream (SSE)
 ├── evals/
 │   ├── cases.yaml        # 5 hand-verified cases
 │   └── run_evals.py      # code-graded metrics → results table
@@ -305,14 +306,14 @@ gitarc/
 | B3 | 3–5 | validate → history → `Send` summaries → timeline | Clean timeline for one real line |
 | B4 | 5–7 | Investigator via MCP tools + `write_story` | End-to-end story generated |
 | B5 | 7–8.5 | `verify_citations` + retry + untrusted-evidence prompts | Fake SHA caught; injection test passes |
-| B6 | 8.5–10 | Checkpointer + `interrupt` + `resume` | Pause → quit → resume → finish |
+| B6 | 8.5–10 | FastAPI backend: `/health` + `/why/stream` (SSE progress) | A real run streams progress, then the cited story (done 2026-12-09) |
 | B7 | 10–11 | `why` over MCP + Claude Desktop + LangSmith | Claude Desktop answers via the server; traces visible |
 | B8 | 11–13 | Evals + remaining tests | Results table with real numbers |
 | B9 | 13–15 | README: diagram, concept map, decisions, known gaps, demo GIF | Fresh clone runs from the README |
 | B10 | 15–16.5 | Explain-back + interview Q&A | Every node explained without looking at code |
 | — | 16.5–18 | Buffer | — |
 
-**Rule:** if behind schedule, cut in this order: B7 Claude Desktop demo → GitHub issue fetching → evals reduced to 3 cases. Never cut: verification (B5), interrupt/resume (B6), the security tests.
+**Rule:** if behind schedule, cut in this order: B7 Claude Desktop demo → GitHub issue fetching → evals reduced to 3 cases. Never cut: verification (B5), the security tests.
 
 ## 13. Risks
 
@@ -327,8 +328,8 @@ gitarc/
 
 ## 14. Success criteria (Definition of Done)
 
-- [ ] `gitarc why` produces a cited story on a real public repo
-- [ ] Interrupt → quit → `resume` works
+- [ ] `/why/stream` produces a cited story on a real public repo
+- [ ] The React UI shows live progress and the story
 - [ ] Claude Desktop can call `why` through the MCP server (or this is documented as cut)
 - [ ] Citation verifier + retry loop works; unit tests pass
 - [ ] Security tests pass (path escape, bad SHA, injection)
@@ -347,8 +348,7 @@ gitarc/
 | Context engineering | Summaries replace raw diffs; truncation | "How do you control context size and cost?" |
 | Tool calling / ReAct | Investigator | "How does an agent pick tools?" |
 | Budgets + loop control | Step budget, `MAX_LLM_CALLS`, retry cap | "How do you stop runaway agents?" |
-| Human-in-the-loop | `interrupt` "dig deeper?" | "How do humans stay in control?" |
-| Persistence | SQLite checkpointer | "What if the process dies mid-run?" |
+| Streaming | `astream` + Server-Sent Events | "How do you show an agent's progress in a UI?" |
 | MCP client + server | Agent consumes tools; Claude Desktop consumes `why` | "What is MCP and why does it matter?" |
 | Grounding / anti-hallucination | Evidence IDs + deterministic verifier | "How do you prevent hallucinated citations?" |
 | Prompt injection | Untrusted evidence wrapping + test | "Where can untrusted text enter your agent?" |
@@ -363,4 +363,4 @@ gitarc/
 4. Remote MCP server (Streamable HTTP) with auth
 5. GitLab support; Jira and Slack link resolution
 6. VS Code extension: right-click a line → "Why?"
-7. Dig-deeper approval via MCP elicitation instead of auto-decline in MCP mode
+7. Human-in-the-loop "dig deeper?" approval (LangGraph `interrupt` + checkpointer), dropped from the MVP

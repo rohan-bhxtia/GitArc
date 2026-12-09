@@ -53,23 +53,18 @@ flowchart TD
     C --> D["3. Summarise each commit, in parallel"]
     D --> E["4. Build a timeline"]
     E --> F["5. Investigate: read commits, PRs, issues"]
-    F -->|"out of steps"| G{"6. Ask the user: dig deeper?"}
-    G -->|"yes"| F
-    G -->|"no"| H["7. Write the story"]
-    F -->|"enough evidence"| H
-    H --> I{"8. Verify every citation"}
+    F -->|"enough evidence or out of steps"| H["6. Write the story"]
+    H --> I{"7. Verify every citation"}
     I -->|"failed, up to 2 retries"| H
     I -->|"done"| J(["Cited story"])
 
     classDef code fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
     classDef llm fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
-    classDef human fill:#fef3c7,stroke:#d97706,color:#78350f
     class B,C,E,I code
     class D,F,H llm
-    class G human
 ```
 
-<div align="center">🟦 plain code &nbsp;&nbsp; 🟪 LLM &nbsp;&nbsp; 🟨 human</div>
+<div align="center">🟦 plain code &nbsp;&nbsp; 🟪 LLM</div>
 
 <br>
 
@@ -80,30 +75,45 @@ flowchart TD
 | **3. Summarise** | Explains each commit: what changed, and the reason if one was given | Gemini, LangGraph `Send` |
 | **4. Timeline** | Puts the summaries in date order | Python |
 | **5. Investigate** | The agent chooses which commits, PRs and issues to read next | Gemini, MCP tools |
-| **6. Dig deeper?** | When the steps run out, the run pauses and asks you | LangGraph `interrupt`, SQLite |
-| **7. Write** | Turns the evidence into a short story with citations | Gemini, Pydantic |
-| **8. Verify** | Checks that every cited commit, PR and issue was really fetched | Python |
+| **6. Write** | Turns the evidence into a short story with citations | Gemini, Pydantic |
+| **7. Verify** | Checks that every cited commit, PR and issue was really fetched | Python |
 
 ### Ideas behind the design
 
 - **No evidence, no claim.** Every claim must cite something the agent fetched during that run. Claims that still fail after the retries are dropped and listed as unresolved.
 - **Fixed budgets.** Limits on commits, diff size, agent steps and LLM calls stop a run from spiralling.
-- **Humans stay in control.** Extra digging needs your approval, and a paused run can be resumed later.
+- **You see it think.** The API streams each step as it happens: commits found, summaries, what the agent fetched, the citation check.
 - **Git text is untrusted.** Anyone can write a commit message, so it is treated as evidence, never as instructions.
+
+## Run it
+
+```bash
+uv sync
+cp .env.example .env                        # add your GOOGLE_API_KEY
+uv run uvicorn gitarc.api:app --reload      # API on http://localhost:8000 (docs at /docs)
+```
+
+In a second terminal:
+
+```bash
+curl -N -X POST localhost:8000/why/stream -H 'content-type: application/json' \
+  -d '{"repo": "~/repos/httpx", "file": "httpx/_client.py", "line": 401}'
+```
+
+You get a `progress` event after every step (for example `Summarised commit 3/8`, `Fetched pr:1532`), then one `story` event with the cited story as JSON.
 
 ## Tech stack
 
 | Technology | Role in GitArc |
 |---|---|
-| **LangGraph** | Runs the flow above: parallel steps, retries, pausing and resuming |
+| **LangGraph** | Runs the flow above: parallel steps, retries, and streaming each step |
 | **LangChain** | Connects the model to its tools and structured output |
 | **Gemini** | Summarises commits, investigates and writes the story |
 | **MCP**, with FastMCP | Gives the agent its tools, and lets apps like Claude Desktop use GitArc |
 | **Pydantic** | Defines and checks the shape of all data |
-| **SQLite** | Saves paused runs |
 | **GitHub API**, with httpx | Fetches pull requests and issues |
 | **LangSmith** | Traces each run for debugging |
-| **Typer** | Powers the command line app |
+| **FastAPI** | Serves the agent over HTTP, streaming progress as Server-Sent Events |
 
 ## Progress
 
@@ -114,9 +124,9 @@ flowchart TD
 - [x] Commit summaries and timeline
 - [x] Investigator agent and story writer
 - [x] Citation verifier with retries, plus a prompt-injection test
-- [ ] Pause and resume
-- [ ] Command line app
-- [ ] Tests and evals (68 unit tests so far)
+- [x] FastAPI backend with a live progress stream
+- [ ] React UI
+- [ ] Tests and evals (73 unit tests so far)
 
 ---
 

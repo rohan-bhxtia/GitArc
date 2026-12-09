@@ -166,10 +166,34 @@ One section per build block. Branch: `v0.1.0`.
 
 ---
 
-## B6: Pause and resume — ⏳ next
+## B6: FastAPI backend — ✅ done (2026-12-09)
 
-- **Goal:** When the investigator runs out of steps without an answer, `interrupt()` asks "Dig deeper? (+4 steps)". A SQLite checkpointer saves the run, so it can be resumed later. In MCP mode the answer defaults to No.
+- **Goal:** Serve the agent over HTTP for a React UI, streaming live progress while it runs.
+- **Scope change:** The PRD's B6 was a "dig deeper?" pause (LangGraph `interrupt` + SQLite checkpointer + resume). Rohan dropped human-in-the-loop and the CLI. When the investigator runs out of steps, it goes straight to `write_story`, and the story lists that under `unresolved`. PRD FR5, FR9, US2 and US3 are out of scope.
+- **Files:**
+  - `pyproject.toml` / `uv.lock`: `uv add fastapi uvicorn` (fastapi 0.166, uvicorn 0.55).
+  - `src/gitarc/config.py`: `CORS_ORIGINS` from `GITARC_CORS_ORIGINS` (default `http://localhost:5173`, the Vite dev server).
+  - `src/gitarc/api.py` (new): `GET /health` → `{status, model}`. `POST /why/stream` with body `{repo, file, line, end_line?}` (pydantic, `line ≥ 1`, else 422). It streams Server-Sent Events: one `progress` event per graph step (`{node, message}`), then one `story` event (`{story, evidence_ids, notes, llm_calls, steps_used, retries}`), or an `error` event (`{detail}`) for a bad target or a crash. Helpers: `WhyRequest`, `to_inputs`, `to_result`, `progress`.
+  - `tests/test_api.py` (new, 5 tests): health, 422 on a bad body, CORS for the React origin, progress then story, bad line → `error` event.
+- **How they connect:**
+  - `api.py` only calls `graph.build_graph().astream(...)`, so the agent is unchanged. `stream_mode=["updates", "values"]`: `updates` (what each node returned) becomes a progress line, and the last `values` (full state) becomes the story.
+  - FastAPI's own SSE support (`fastapi.sse.EventSourceResponse` + `ServerSentEvent`) encodes the events and sends `: ping` keep-alives during long LLM calls.
+  - Repo paths from HTTP still go through `GITARC_ALLOWED_ROOT` in `validate_target`.
+- **Commands run, and how to test:**
+  ```bash
+  uv add fastapi uvicorn
+  uv run pytest -q tests/test_api.py   # 5 passed
+  uv run pytest -q                     # 73 passed
+  uv run uvicorn gitarc.api:app --reload
+  curl -N -X POST localhost:8000/why/stream -H 'content-type: application/json' \
+    -d '{"repo": "~/repos/httpx", "file": "httpx/_client.py", "line": 401}'
+  ```
+- **Result:** 73 tests pass. Real Gemini run on encode/httpx `httpx/_client.py:401` through `/why/stream`: 19 progress events (8 commits summarised, `show_commit(6cb1672459b0)`, `fetch_pr(1532)`), then the story. Claims cite `commit:6cb1672459b0` and `pr:1532`. Citations passed first time (`retries: 0`), nothing unresolved, 3 steps, 12 LLM calls.
+- **Decisions / notes:**
+  - Only a streaming endpoint. A plain `POST /why` did the same work without progress, so it was removed.
+  - The endpoint is POST (the body is JSON), so the browser reads it with `fetch()` and a stream reader, not `EventSource` (which is GET only).
+  - The reserved `interactive` / `extended` state fields are unused now.
 
 ---
 
-**Next step:** start B6.
+**Next step:** React UI on top of `/why/stream`, then B7 (MCP `why` tool + LangSmith) and B8 (evals).
