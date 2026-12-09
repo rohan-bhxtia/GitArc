@@ -1,4 +1,5 @@
-"""StateGraph wiring. B3: validate -> history -> parallel summaries -> timeline."""
+"""StateGraph wiring. B3: validate -> history -> parallel summaries -> timeline.
+B4: -> investigator <-> tools (ReAct loop, step budget) -> write_story."""
 
 from __future__ import annotations
 
@@ -15,6 +16,9 @@ def build_graph(checkpointer=None):
     g.add_node("line_history", nodes.line_history)
     g.add_node("summarize_commit", nodes.summarize_commit)
     g.add_node("build_timeline", nodes.build_timeline)
+    g.add_node("investigator", nodes.investigator)
+    g.add_node("tools", nodes.tools)
+    g.add_node("write_story", nodes.write_story)
 
  #the structure of wf , where its starting and where ending   
     g.add_edge(START, "validate_target")
@@ -26,5 +30,10 @@ def build_graph(checkpointer=None):
     # this is called parallel execution.
     g.add_conditional_edges("line_history", nodes.fan_out, ["summarize_commit", "build_timeline"])
     g.add_edge("summarize_commit", "build_timeline")
-    g.add_edge("build_timeline", END)  # B4 will continue to the investigator
+     
+    # B4: the ReAct loop. investigator decides; tools fetches; repeat until done or out of budget.
+    g.add_edge("build_timeline", "investigator")
+    g.add_conditional_edges("investigator", nodes.route_after_investigator, ["tools", "write_story"])
+    g.add_conditional_edges("tools", nodes.route_after_tools, ["investigator", "write_story"])
+    g.add_edge("write_story", END)  # B5 will put verify_citations here
     return g.compile(checkpointer=checkpointer)
