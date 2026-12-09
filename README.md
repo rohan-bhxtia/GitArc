@@ -40,7 +40,7 @@ GitArc will do that digging for you. Give it a file and a line number, and it wi
 
 > Lines around line 401 merge a relative request URL with the client's `base_url` by concatenating raw paths rather than using URL joining. This stops relative paths containing colons (such as `sub:path`) from being treated as absolute URLs, fixing issue #1498 in pull request #1532.
 
-<sub>The agent read 8 commits, then chose to fetch PR #1532 and issue #1498. 4 agent steps, 13 LLM calls, about 19 seconds. Citation checks are not built yet.</sub>
+<sub>The agent read 8 commits, then chose to fetch PR #1532 and issue #1498. 4 agent steps, 13 LLM calls, about 19 seconds. With citation checks on (B5), a later run passed verification on the first try: every cited commit and PR was really fetched.</sub>
 
 ## How it works
 
@@ -113,10 +113,10 @@ flowchart TD
 - [x] MCP server
 - [x] Commit summaries and timeline
 - [x] Investigator agent and story writer
-- [ ] Citation verifier with retries
+- [x] Citation verifier with retries, plus a prompt-injection test
 - [ ] Pause and resume
 - [ ] Command line app
-- [ ] Tests and evals (55 unit tests so far)
+- [ ] Tests and evals (68 unit tests so far)
 
 ---
 

@@ -138,10 +138,38 @@ One section per build block. Branch: `v0.1.0`.
 
 ---
 
-## B5: Citation verification — ⏳ next
+## B5: Citation verification — ✅ done (2026-12-09)
 
-- **Goal:** `verify_citations` checks that every cited commit, PR and issue was really fetched (and every SHA exists), sends the story back for up to 2 retries, then drops what still fails into `unresolved`. Plus a prompt-injection test.
+- **Goal:** `verify_citations` checks that every citation in the story is real, sends the story back to the writer up to 2 times, then drops what still fails into `unresolved`. Plus a prompt-injection test.
+- **Files:**
+  - `src/gitarc/verify.py` (new, no LLM): `text_errors` (SHAs in the text must exist in the repo via `gitops.commit_exists`; `#N` / `PR N` / `issue N` must have `pr:N` or `issue:N` evidence), `claim_errors` (every cited evidence id must be in `state["evidence"]`), `check_story` (all errors, each saying where: `summary:` / `claim N`), `drop_unverified` (keeps good claims, moves bad ones to `unresolved`, blanks a bad summary). Regexes `SHA_IN_TEXT` (7–40 hex, needs a digit and a letter) and `NUMBER_REF`.
+  - `src/gitarc/nodes.py`: `verify_citations` (pass → END; fail → `verify_errors` + `retries + 1`; after `MAX_VERIFY_RETRIES` or the LLM call cap → `drop_unverified`), `route_after_verify`. `write_story` adds a "failed the citation check" message listing the errors on a retry.
+  - `src/gitarc/graph.py`: write_story → verify_citations → (write_story | END).
+  - Tests: `tests/test_verifier.py` (6), `tests/test_verify_citations.py` (4), `tests/test_injection.py` (3). `tests/test_graph.py` now expects 7 LLM calls in `test_parallel_summaries_become_timeline`, because its fake story cites an unfetched `pr:212`, which gets retried twice and then dropped.
+- **How they connect:**
+  - The LLM proposes, code verifies: `verify.py` uses only `state["evidence"]` and `git cat-file -e`, never the LLM.
+  - Errors go back to the writer word for word, so the retry knows exactly what to fix.
+  - Injection defence has two layers: prompts (`wrap()` + `UNTRUSTED_RULES`, from B3/B4) and the verifier. If the model obeys a planted commit message, its fake SHA and PR still never reach the final story.
+- **Commands run, and how to test:**
+  ```bash
+  uv run pytest tests/test_verifier.py -q   # 6 passed
+  uv run pytest -q                          # 68 passed
+  # real run: same command as B4, plus
+  # print('UNRESOLVED:', s['unresolved']); print('RETRIES:', out.get('retries'), 'VERIFY_ERRORS:', out.get('verify_errors'))
+  ```
+- **Result:** 68 tests pass. Real run on encode/httpx `httpx/_client.py:401`: passed verification first time (`RETRIES: 0`, no errors, nothing unresolved). Evidence: 8 commits + `pr:1532`. Claims cite `commit:6cb1672459b0` and `pr:1532`; the summary's "PR #1532" was checked against fetched evidence. 3 steps, 12 LLM calls, 29.2 s.
+- **Commit:** `33ec70e`.
+- **Decisions / notes:**
+  - A SHA in the text only has to exist in the repo (PRD FR7.2); a PR/issue number has to be fetched in this run (FR7.3).
+  - Bare `#N` passes if either `pr:N` or `issue:N` was fetched, since GitHub PRs and issues share numbers.
+  - No retry once the LLM call cap is reached; it drops bad claims straight away.
 
 ---
 
-**Next step:** start B5.
+## B6: Pause and resume — ⏳ next
+
+- **Goal:** When the investigator runs out of steps without an answer, `interrupt()` asks "Dig deeper? (+4 steps)". A SQLite checkpointer saves the run, so it can be resumed later. In MCP mode the answer defaults to No.
+
+---
+
+**Next step:** start B6.
