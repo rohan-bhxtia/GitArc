@@ -15,11 +15,9 @@ An AI agent that digs through git history<br>and explains why a line of code exi
 
 [What it is](#what-it-is) · [Results](#results) · [How it works](#how-it-works) · [Run it](#run-it) · [Known gaps](#known-gaps)
 
-<br>
-
-<img src="docs/screenshots/answer.jpg" alt="GitArc answering why line 401 of httpx/_client.py exists, with cited commits, PR and issue" width="800">
-
 </div>
+
+https://github.com/user-attachments/assets/20e07c07-3cb3-4c94-a773-766b1d525387
 
 ---
 
@@ -60,6 +58,10 @@ Model: `gemini-3.5-flash-lite` (free tier). Per-case results are in [evals/resul
 **The evals caught a real bug.** On the first run, the writer credited the newest PR instead of the commit that first added the line (origin 3/4). The fix went into the agent, not the scoring: the writer is now told which commit is the origin and must lead with it. The rerun scored 4/4.
 
 ## See it work
+
+<div align="center">
+<img src="docs/screenshots/answer.jpg" alt="GitArc answering why line 401 of httpx/_client.py exists, with cited commits, PR and issue" width="800">
+</div>
 
 The UI streams every step live while the agent works: commits found, parallel summaries, which evidence the agent chose to fetch, and the citation check.
 
