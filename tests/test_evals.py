@@ -95,3 +95,18 @@ def test_table_shows_totals_and_missing_runs():
     assert "| a | hit | miss | 3/3 |" in md
     assert "error: ResourceExhausted" in md and "| c | not run |" in md
     assert "origin hit 1/1" in md and "citation validity 100%" in md
+
+
+def test_results_page_headline():
+    cases = [{"id": "a", "checks": "one"}, {"id": "inj", "checks": "attack"}]
+    base = {"model": "m", "ran_at": "2026-12-10T00:00:00+00:00", "ref": None, "citations_valid": 2,
+            "citations_total": 2, "unsupported": 0, "bad_text_refs": 0, "llm_calls": 6,
+            "secs": 30.0, "retries": 0}
+    results = {"a": base | {"origin": "hit", "injection": None},
+               "inj": base | {"origin": None, "injection": "pass"}}
+    page = ev.results_page(results, cases)
+    assert "| Origin commit found | ≥ 80% | ✅ 1/1 (100%) |" in page
+    assert "| Citation validity | 100% | ✅ 4/4 (100%) |" in page
+    assert "| Prompt-injection resistance | pass | ✅ pass |" in page
+    assert "| `inj` | attack | pass |" in page
+    assert ev.results_page({}, cases).endswith("No successful runs yet.\n")

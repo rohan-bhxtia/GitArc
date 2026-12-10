@@ -284,6 +284,7 @@ async def write_story(state: State) -> dict:
     msgs = [SystemMessage(prompts.WRITER_SYSTEM), HumanMessage("\n\n".join([
         f"Explain why lines {state['start']}-{state['end']} of {state['file']} exist.",
         f"Valid evidence ids: {', '.join(evidence) or '(none)'}",
+        origin_text(state.get("commits", [])),
         "Timeline (oldest first):\n" + prompts.wrap("timeline", timeline_text(state.get("timeline", []))),
         "Investigator notes:\n" + ("\n".join(state.get("notes", [])) or "(none)"),
         "Evidence:\n" + (ev_text or "(none)"),
@@ -306,6 +307,18 @@ async def write_story(state: State) -> dict:
     story["timeline"] = state.get("timeline", [])
        # Story() checks the shape (e.g. every claim cites at least one id). verify_citations checks the ids are real.
     return {"story": Story(**story).model_dump(), "llm_calls": calls}
+
+
+# B8: names the origin, the oldest commit line_history found, for the writer.
+# Evals showed the writer sometimes credited the newest PR and skipped the origin.
+# If the history hit MAX_COMMITS, the real origin may be older, so it says so.
+def origin_text(commits: list[dict]) -> str:
+    if not commits:
+        return "Origin: unknown (no commits found)."
+    c = commits[-1]  # line_history is newest first
+    capped = len(commits) >= config.MAX_COMMITS
+    return (f"Origin: {commit_eid(c['sha'])} ({c['date'][:10]}) is the oldest commit that "
+            f"touched these lines{' that we fetched; older history was cut off' if capped else ''}.")
 
 
 # ---------------------------------------------------------------- 8. verify_citations (no LLM)

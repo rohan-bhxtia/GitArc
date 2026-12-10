@@ -46,3 +46,20 @@ async def test_unresolved_and_call_cap():
     out = await nodes.write_story(dict(STATE, resolved=False, llm_calls=25))
     assert out["llm_calls"] == 0                                   # cap reached: no LLM call
     assert any("did not confirm" in u for u in out["story"]["unresolved"])
+
+
+async def test_writer_is_told_the_origin_commit():
+    model = FakeModel(on_structured=good_story)
+    llm.set_model(model)
+    commits = [{"sha": "b" * 40, "date": "2025-01-01T00:00:00"},
+               {"sha": "a" * 40, "date": "2024-01-02T00:00:00"}]   # newest first
+    await nodes.write_story(dict(STATE, commits=commits))
+    prompt = model.calls[0][1][-1].content
+    assert "Origin: commit:aaaaaaaaaaaa (2024-01-02) is the oldest commit" in prompt
+    assert "cut off" not in prompt
+
+
+def test_origin_text_warns_when_history_was_capped():
+    commits = [{"sha": f"{i:040x}", "date": "2024-01-01"} for i in range(8)]
+    assert "older history was cut off" in nodes.origin_text(commits)
+    assert nodes.origin_text([]).startswith("Origin: unknown")

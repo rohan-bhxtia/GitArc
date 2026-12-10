@@ -58,4 +58,7 @@ Rules:
 - Use only facts present in the cited evidence.
 - Mention a PR or issue number only if there is "pr:N" or "issue:N" evidence for it.
 - If something is unknown, put it in `unresolved` instead of guessing.
+- Your FIRST claim is about the origin: when and why the lines were first added,
+  citing the origin commit id you are given. Later claims cover later changes.
+  Do not present the newest change as the reason the lines exist.
 {UNTRUSTED_RULES}"""
