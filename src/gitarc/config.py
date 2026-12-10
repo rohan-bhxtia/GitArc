@@ -35,6 +35,18 @@ def allowed_root() -> Path:
     return Path(raw).expanduser().resolve()
 
 
+# --- GitHub clones (API requests with owner + repo) ---
+MAX_CLONE_MB = int(os.getenv("GITARC_MAX_CLONE_MB", "500"))   # refuse bigger repos
+CLONE_TIMEOUT_S = 180                                           # per git clone / fetch
+
+
+# Where GitHub repos are cloned. Allowed even if it is outside allowed_root().
+# Read on every call so tests can change it with an env var.
+def clone_dir() -> Path:
+    raw = os.getenv("GITARC_CLONE_DIR") or "~/.gitarc/repos"
+    return Path(raw).expanduser().resolve()
+
+
 CHECKPOINT_DB = Path(os.getenv("GITARC_CHECKPOINT_DB", ".gitarc_checkpoints.sqlite"))
 OUTPUT_DIR = Path("output")
 

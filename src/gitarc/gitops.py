@@ -52,6 +52,11 @@ def resolve_repo(repo: str | Path) -> Path:
     """Must be inside the allowed root, and must be a git repo."""
     root = config.allowed_root()
     path = Path(repo).expanduser().resolve()
+    # gitarc's own clone folder is always allowed, so GitHub clones work even
+    # when GITARC_ALLOWED_ROOT points somewhere else.
+    clones = config.clone_dir()
+    if clones == path or clones in path.parents:
+        root = clones
     if path != root and root not in path.parents:
         raise GitOpsError(f"Repo path {path} is outside the allowed root {root}")
     if not path.is_dir():

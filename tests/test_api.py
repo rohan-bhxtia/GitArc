@@ -57,6 +57,9 @@ def test_stream_reports_progress_then_story(toy_repo):
     assert "Found 3 commits" in text and "Summarised commit 3/3" in text
     story = json.loads(events[-1][1])
     assert len(story["story"]["timeline"]) == 3 and len(story["evidence_ids"]) == 3
+    # The UI opens citations from here: full records keyed by id, plus the GitHub owner/repo.
+    assert set(story["evidence"]) == set(story["evidence_ids"]) and "github" in story
+    assert all(e["kind"] == "commit" and e["content"] for e in story["evidence"].values())
 
 
 def test_stream_bad_line_sends_error(toy_repo):
