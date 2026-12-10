@@ -100,7 +100,15 @@ curl -N -X POST localhost:8000/why/stream -H 'content-type: application/json' \
   -d '{"repo": "~/repos/httpx", "file": "httpx/_client.py", "line": 401}'
 ```
 
-You get a `progress` event after every step (for example `Summarised commit 3/8`, `Fetched pr:1532`), then one `story` event with the cited story as JSON.
+You get a `progress` event after every step (for example `Summarised commit 3/8`, `Fetched pr:1532`), then one `story` event with the cited story, the evidence it cites and the GitHub repo, as JSON.
+
+### The UI
+
+```bash
+cd frontend && npm install && npm run dev   # http://localhost:5173
+```
+
+Type a repo, file and line, then watch the agent work: each step lights up as it streams in, then the answer appears with clickable citations that open the exact commit, PR or issue (and link to GitHub). See [frontend/README.md](frontend/README.md).
 
 ## Tech stack
 
@@ -114,6 +122,7 @@ You get a `progress` event after every step (for example `Summarised commit 3/8`
 | **GitHub API**, with httpx | Fetches pull requests and issues |
 | **LangSmith** | Traces each run for debugging |
 | **FastAPI** | Serves the agent over HTTP, streaming progress as Server-Sent Events |
+| **React**, with Vite, TypeScript, Tailwind, Motion | The UI: live agent run, cited answer, evidence viewer |
 
 ## Progress
 
@@ -125,7 +134,7 @@ You get a `progress` event after every step (for example `Summarised commit 3/8`
 - [x] Investigator agent and story writer
 - [x] Citation verifier with retries, plus a prompt-injection test
 - [x] FastAPI backend with a live progress stream
-- [ ] React UI
+- [x] React UI
 - [ ] Tests and evals (73 unit tests so far)
 
 ---

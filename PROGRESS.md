@@ -196,4 +196,32 @@ One section per build block. Branch: `v0.1.0`.
 
 ---
 
-**Next step:** React UI on top of `/why/stream`, then B7 (MCP `why` tool + LangSmith) and B8 (evals).
+## UI: React frontend — ✅ done (2026-12-09)
+
+- **Goal:** A flagship-quality UI on `/why/stream` that developers will actually use: ask, watch the agent work live, read the cited story.
+- **Who:** Claude built this block, unlike B1–B6 where Rohan wrote the code.
+- **Files:**
+  - `frontend/` (new): Vite + React 19 + TypeScript + Tailwind v4 + Motion + lucide-react, with Geist / JetBrains Mono fonts. `src/lib/api.ts` (types, `health()`, `streamWhy()`, a `fetch` + stream reader that parses SSE, GitHub URL builder), `src/lib/run.ts` (progress events → 7 pipeline stages, tool calls, rewrite count), `src/lib/ask.ts` (inputs, validation, recent runs). Components: `Chrome` (background, top bar with live API status), `AskBar` (terminal-style prompt), `RunPanel` (animated pipeline + live trace), `Answer` (summary, stats, cited claims, timeline), `EvidenceDrawer` (commit diff / PR / issue viewer). See `frontend/README.md`.
+  - `src/gitarc/api.py`: `to_result()` now also returns `evidence` (the full `{id, kind, ref, content}` records) and `github` (`{owner, repo}` or `null`), so a citation chip can show what was fetched and link to GitHub.
+  - `tests/test_api.py`: the stream test also checks `evidence` matches `evidence_ids` and `github` is present.
+- **How they connect:**
+  - The UI only knows the HTTP contract: `progress` events drive the pipeline, the `story` event drives the answer, and an `error` event turns the current stage red with a retry button.
+  - Citation chips are coloured by kind (commit green, PR violet, issue amber). Clicking one opens `evidence[id]`. Hovering one highlights the timeline commits it points to.
+  - Evidence text is untrusted (it's git and GitHub text), so it's rendered as plain text only, never as HTML.
+- **Commands run, and how to test:**
+  ```bash
+  cd frontend && npm install
+  npx tsc -b && npm run lint && npm run build   # clean
+  uv run pytest -q                              # 73 passed
+  uv run uvicorn gitarc.api:app --reload        # terminal 1
+  cd frontend && npm run dev                    # terminal 2 → http://localhost:5173
+  ```
+- **Result:** Real Gemini run on encode/httpx `httpx/_client.py:401` from the browser: the pipeline streamed live (8 summaries, then `show_commit(6cb1672459b0)` → `commit:6cb1672459b0`), and the answer arrived in 64.8 s with 13 LLM calls, 4 steps, 10 evidence (8 commits, PR #1532, issue #1498) and citations verified first time. The PR chip opened PR #1532 (merged, linked issue #1498) with a working `github.com/encode/httpx/pull/1532` link. The commit chip showed the diff. A missing file showed a clean error. The mobile layout was checked.
+- **Decisions / notes:**
+  - Dark, terminal-flavoured look with arc green `#34f5a5` as the accent (Claude's pick, as Rohan asked).
+  - No router or state library: it's one page with one state machine in `App.tsx`.
+  - Rohan renamed `web/` to `frontend/` during the build.
+
+---
+
+**Next step:** B7 (MCP `why` tool + LangSmith) and B8 (evals).
