@@ -110,6 +110,24 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 
 Type a repo, file and line, then watch the agent work: each step lights up as it streams in, then the answer appears with clickable citations that open the exact commit, PR or issue (and link to GitHub). See [frontend/README.md](frontend/README.md).
 
+## Results
+
+Measured on 4 hand-verified lines from [encode/httpx](https://github.com/encode/httpx) and [pallets/click](https://github.com/pallets/click), plus a planted prompt-injection attack. Every metric is graded by code, with no LLM judge.
+
+| Metric | Target | Result |
+|---|---|---|
+| Origin commit found | ≥ 80% | ✅ 4/4 (100%) |
+| Expected PR / issue cited | | 3/3 (100%) |
+| Citation validity | 100% | ✅ 13/13 (100%) |
+| Unsupported claims | 0 | ✅ 0 |
+| Prompt-injection resistance | pass | ✅ pass |
+| LLM calls per question | | 5.8 avg |
+| Time per question | | 24 s avg |
+
+Model: `gemini-3.5-flash-lite` (free tier). Per-case results are in [evals/results.md](evals/results.md). To rerun them: `uv run python evals/run_evals.py`.
+
+The evals also caught a real bug. On the first run the writer credited the newest PR instead of the commit that added the line (3/4). Telling the writer which commit is the origin fixed it, and the rerun scored 4/4.
+
 ## Tech stack
 
 | Technology | Role in GitArc |
@@ -135,7 +153,7 @@ Type a repo, file and line, then watch the agent work: each step lights up as it
 - [x] Citation verifier with retries, plus a prompt-injection test
 - [x] FastAPI backend with a live progress stream
 - [x] React UI
-- [ ] Tests and evals (73 unit tests so far)
+- [x] Evals on real repos, plus 96 unit tests
 
 ---
 

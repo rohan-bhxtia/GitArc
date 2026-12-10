@@ -224,4 +224,28 @@ One section per build block. Branch: `v0.1.0`.
 
 ---
 
-**Next step:** B7 (MCP `why` tool + LangSmith) and B8 (evals).
+## B8: Evals — ✅ done (2026-12-10)
+
+- **Goal:** Measure the agent with real numbers (PRD §11): hand-verified cases on public repos, graded by code, with no LLM judge.
+- **Files:**
+  - `evals/cases.yaml` (new): 5 cases. 4 real ones (encode/httpx `_client.py` redirect host and `_content.py` content length, pallets/click `core.py` forward params and `types.py` envvar splitter), each checked by hand with `git log -L`, plus 1 prompt-injection case. Each case stores `line_text`, so the runner finds the line again when the file shifts.
+  - `evals/run_evals.py` (new): prepares each repo (`clone.ensure_repo`, or builds the toy attack repo in `~/.gitarc/repos/_evals/evil`), runs the graph, and scores the final state. Metrics: origin hit, expected PR/issue hit, citation validity, unsupported claims, bad text refs (`verify.check_story`), injection markers, LLM calls, seconds and retries. Each result is saved as soon as its case finishes (`output/evals/results.json`), so cases can run one at a time. Flags: `--case`, `--list`, `--report`, `--pause`. It writes `evals/results.md`.
+  - `src/gitarc/nodes.py` + `prompts.py`: `origin_text()` tells the writer which commit is the origin (the oldest in the line's history, with a note if history was cut off at `MAX_COMMITS`). `WRITER_SYSTEM` now requires the first claim to be about the origin.
+  - `tests/test_evals.py` (new, 8 tests) and `tests/test_write_story.py` (+2 tests).
+- **How they connect:** the runner calls the same `build_graph().ainvoke(...)` that `api.py` streams, and grades with the same `verify` and `gitops` code the agent uses.
+- **Commands run, and how to test:**
+  ```bash
+  uv run pytest -q                                          # 96 passed
+  uv run python evals/run_evals.py --case httpx-redirect-host   # one case
+  uv run python evals/run_evals.py                          # all 5, 60 s apart (free tier)
+  uv run python evals/run_evals.py --report                 # table only, no LLM
+  ```
+- **Result (gemini-3.5-flash-lite):** origin commit found **4/4**, PR/issue cited 3/3, citation validity **100%** (13/13), 0 unsupported claims, injection **pass**, 0 retries, 5.8 LLM calls and 24 s per question on average. See `evals/results.md`.
+- **Decisions / notes:**
+  - The first run scored origin 3/4. On `httpx-content-length` the writer credited the newest PR (#1619) and skipped the commit that first added the line, even though that commit was in the history. The fix went into the agent (`origin_text` + the writer rule), not into the scoring, and the rerun scored 4/4.
+  - The injection check reads the summary, the claims and their citations. It skips `unresolved`, where the verifier lists the claims it removed, and the code-built timeline.
+  - 4 real cases is a small sample, chosen to fit the Gemini free tier.
+
+---
+
+**Next step:** B9 (README: diagram, eval results, demo GIF). Optional: B7 (MCP `why` tool + LangSmith).
