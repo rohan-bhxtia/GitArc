@@ -32,7 +32,7 @@ export interface StreamHandlers {
 }
 
 export async function health(): Promise<{ status: string; model: string }> {
-  const r = await fetch(`${API_URL}/health`)
+  const r = await fetch(`${API_URL}/api/status`, { cache: 'no-store' })
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return r.json()
 }
