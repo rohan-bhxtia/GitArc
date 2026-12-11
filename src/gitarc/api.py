@@ -74,6 +74,7 @@ def to_result(out: dict) -> dict:
 
 
 @app.get("/health")
+@app.get("/api/status")
 def health() -> dict:
     return {"status": "ok", "model": config.MODEL_NAME}
 
