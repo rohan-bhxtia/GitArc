@@ -63,3 +63,22 @@ def test_origin_text_warns_when_history_was_capped():
     commits = [{"sha": f"{i:040x}", "date": "2024-01-01"} for i in range(8)]
     assert "older history was cut off" in nodes.origin_text(commits)
     assert nodes.origin_text([]).startswith("Origin: unknown")
+
+
+# --- C5: two sections
+
+async def test_writer_gets_history_quality_and_returns_code_section():
+    def two_sections(schema, msgs):
+        return schema(summary="The commit messages don't explain these lines, so this comes from the code.",
+                      code={"what_it_does": [{"text": "Sleeps before refresh", "evidence_ids": ["code:app.py:3-4"]}],
+                            "if_removed": [{"text": "Refresh would race", "evidence_ids": ["code:app.py:3-4"]}],
+                            "importance": "high",
+                            "importance_reasons": [{"text": "Guards auth", "evidence_ids": ["code:app.py:3-4"]}]})
+    model = FakeModel(on_structured=two_sections)
+    llm.set_model(model)
+    weak = {"level": "weak", "reason": "1 of 1 commit messages say what changed but not why.", "weak_shas": []}
+    story = (await nodes.write_story(dict(STATE, history_quality=weak)))["story"]
+    assert "History quality: weak." in model.calls[0][1][-1].content
+    assert story["history_quality"]["level"] == "weak"
+    assert story["code"]["importance"] == "high"
+    assert story["code"]["if_removed"][0]["text"] == "Refresh would race"

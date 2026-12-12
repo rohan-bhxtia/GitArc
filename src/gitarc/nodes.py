@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from gitarc import codeintel, config, gitops, llm, mcp_client, prompts, verify
 from gitarc.history_quality import rate_history
-from gitarc.schemas import Claim, CommitSummary, Story
+from gitarc.schemas import Claim, CodeAnalysis, CommitSummary, Story
 from gitarc.state import State, SummaryTask
 
 
@@ -305,7 +305,8 @@ def route_after_tools(state: State) -> str:
 # write_story turns it into a Story (schemas.py); each Claim must cite evidence ids.
 class WriterOut(BaseModel):
     summary: str
-    claims: list[Claim] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list)       # "Why it exists (from history)"
+    code: CodeAnalysis | None = None                         # C5: "What it does (from code)"
     unresolved: list[str] = Field(default_factory=list)
 
 
@@ -327,8 +328,10 @@ async def write_story(state: State) -> dict:
     evidence = state.get("evidence", {})
     ev_text = "\n\n".join(prompts.wrap(e["id"], e["content"][:EVIDENCE_CHARS])
                           for e in evidence.values())
+    q = state.get("history_quality") or {"level": "none", "reason": ""}
     msgs = [SystemMessage(prompts.WRITER_SYSTEM), HumanMessage("\n\n".join([
         f"Explain why lines {state['start']}-{state['end']} of {state['file']} exist.",
+        f"History quality: {q['level']}. {q['reason']}",
         f"Valid evidence ids: {', '.join(evidence) or '(none)'}",
         origin_text(state.get("commits", [])),
         "Timeline (oldest first):\n" + prompts.wrap("timeline", timeline_text(state.get("timeline", []))),
@@ -351,6 +354,7 @@ async def write_story(state: State) -> dict:
     if not state.get("resolved"):
         story["unresolved"].append("The investigator did not confirm the reason with evidence.")
     story["timeline"] = state.get("timeline", [])
+    story["history_quality"] = state.get("history_quality")
        # Story() checks the shape (e.g. every claim cites at least one id). verify_citations checks the ids are real.
     return {"story": Story(**story).model_dump(), "llm_calls": calls}
 

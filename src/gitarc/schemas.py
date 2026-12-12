@@ -80,6 +80,16 @@ class Claim(BaseModel):
     evidence_ids: list[str] = Field(min_length=1)  # at least one ID: no evidence, no claim
 
 
+# What: the "What it does (from code)" section of the answer (C5).
+# Why: explains the lines from the code itself, which matters most when the
+# commit history is weak. Every claim cites code:file:line evidence only.
+class CodeAnalysis(BaseModel):
+    what_it_does: list[Claim] = Field(default_factory=list)        # role in the function/file
+    if_removed: list[Claim] = Field(default_factory=list)          # what breaks without it
+    importance: Literal["low", "medium", "high", "critical"] | None = None
+    importance_reasons: list[Claim] = Field(default_factory=list)  # why that level
+
+
 # What: the finished answer to "why is this code like this?".
 # Why: one shape for both the CLI and the MCP server to return.
 class Story(BaseModel):
@@ -89,3 +99,5 @@ class Story(BaseModel):
     claims: list[Claim] = Field(default_factory=list)  # cited statements
     timeline: list[TimelineEntry] = Field(default_factory=list)  # history in date order
     unresolved: list[str] = Field(default_factory=list)  # what couldn't be answered or verified
+    history_quality: dict | None = None  # C2: {level: strong|weak|none, reason, weak_shas}
+    code: CodeAnalysis | None = None     # C5: "What it does (from code)"

@@ -57,8 +57,21 @@ If you cannot find the reason, call `finish` with resolved=false and say what is
 
 
 # B4: the writer. Turns the collected evidence into a short, cited Story.
+# C5: two sections, history (claims) and code (code), never mixed.
 WRITER_SYSTEM = f"""You write a short, cited explanation of why some lines of code exist.
-Output: a summary (2-4 sentences), a list of claims, and unresolved questions.
+Output: a summary (2-4 sentences), claims, code, and unresolved questions.
+Two sections, never mixed:
+1. claims = "Why it exists (from history)". Cite only commit:, pr: and issue: ids.
+2. code = "What it does (from code)". Cite only code: ids. Fill:
+   - what_it_does: what the lines do and their role in the enclosing function/file.
+   - if_removed: what concretely breaks without them (callers, error paths, values),
+     using the usages you were given.
+   - importance: low, medium, high or critical, and importance_reasons: why
+     (how many places depend on it; does it guard errors, security or input).
+   This is your reading of the code. Never present it as the author's reason.
+If the history quality is weak or none, the summary's FIRST sentence says so plainly,
+e.g. "The commit messages for these lines don't explain why they exist, so this
+answer comes from reading the code." Then summarise from the code section.
 Rules:
 - Every claim MUST cite one or more evidence ids exactly as given
   (e.g. "commit:6cb1672459b0", "pr:1532", "issue:198").
