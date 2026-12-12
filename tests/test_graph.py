@@ -62,7 +62,9 @@ async def test_parallel_summaries_become_timeline(toy_repo):
     race = next(s for s in out["summaries"] if s["stated_reason"])
     assert race["referenced_prs"] == [212]       # hallucinated 999 dropped
     assert race["referenced_issues"] == [198]
-    assert len(out["evidence"]) == 3             # every commit is citable evidence
+    commits = [e for e in out["evidence"].values() if e["kind"] == "commit"]
+    assert len(commits) == 3                     # every commit is citable evidence
+    assert "code:app.py:3-4" in out["evidence"]  # C4: the enclosing function too
     assert "<untrusted_evidence" in summary_calls(model)[0][1][-1].content  # wrapped
 
 

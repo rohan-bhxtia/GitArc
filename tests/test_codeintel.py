@@ -59,3 +59,32 @@ def test_read_code(code_repo):
     assert codeintel.read_code(code_repo, "client.py", 5, 99)["text"].startswith("    5 |")
     with pytest.raises(GitOpsError):
         codeintel.read_code(code_repo, "../secret.txt", 1, 5)
+
+
+# --- C4: graph node and agent tools
+
+from gitarc import mcp_client, nodes
+
+
+def test_code_context_node_saves_code_evidence(code_repo):
+    out = nodes.code_context({"repo": str(code_repo), "file": "url.js", "start": 2, "end": 4})
+    assert set(out["evidence"]) == {"code:url.js:1-6", "code:main.js:1"}
+    assert out["evidence"]["code:url.js:1-6"]["kind"] == "code"
+
+
+async def test_agent_gets_code_tools(monkeypatch):
+    monkeypatch.setenv("GITARC_MCP_TRANSPORT", "memory")
+    names = {t["function"]["name"] for t in await mcp_client.list_agent_tools(has_github=False)}
+    assert {"read_code", "find_usages"} <= names
+
+
+async def test_read_code_tool_stays_in_repo(code_repo, monkeypatch):
+    monkeypatch.setenv("GITARC_MCP_TRANSPORT", "memory")
+    state = {"repo": str(code_repo)}
+    async with mcp_client.make_client() as c:
+        ok = await mcp_client.call(c, "read_code", mcp_client.inject(
+            "read_code", {"path": "url.js", "start": 1, "end": 2, "repo": "/etc"}, state))
+        bad = await mcp_client.call(c, "read_code", mcp_client.inject(
+            "read_code", {"path": "../../etc/passwd", "start": 1, "end": 2}, state))
+    assert ok["text"].startswith("    1 | export function")
+    assert "error" in bad

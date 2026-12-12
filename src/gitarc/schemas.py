@@ -68,7 +68,7 @@ class Evidence(BaseModel):
     """Anything the agent actually retrieved. Claims must cite these."""
 
     id: str  # unique ID that claims cite, e.g. "commit:a3f9c1e12345", "pr:212", "issue:198"
-    kind: Literal["commit", "pr", "issue"]  # source type, only these three allowed
+    kind: Literal["commit", "pr", "issue", "code"]  # source type; "code" = file:line (C4)
     ref: str  # full SHA, or the number as a string
     content: str  # raw text as fetched (untrusted)
 

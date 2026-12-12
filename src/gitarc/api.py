@@ -89,6 +89,8 @@ def progress(node: str, update: dict, n_commits: int, n_done: int) -> str:
         return f"Summarised commit {n_done}/{n_commits} ({update['summaries'][0]['sha'][:10]})"
     if node == "build_timeline":
         return f"Built a timeline of {len(update.get('timeline', []))} events"
+    if node == "code_context":  # C4
+        return f"Read the code: {len(update.get('evidence', {}))} code locations"
     if node == "investigator":
         msg = (update.get("messages") or [None])[-1]
         calls = [c for c in (getattr(msg, "tool_calls", None) or []) if c["name"] != "finish"]

@@ -14,7 +14,7 @@ from fastmcp.client.transports import StdioTransport
 
 
 # Server tools the agent may call (line_history is run directly by the pipeline, not the agent).
-AGENT_TOOLS = ("show_commit", "fetch_pr", "fetch_issue")
+AGENT_TOOLS = ("show_commit", "fetch_pr", "fetch_issue", "read_code", "find_usages")
 
 # Params hidden from the LLM: filled from pipeline state by inject() so the model
 # cannot point a tool at another repo/file or raise the output limit.
@@ -99,7 +99,7 @@ async def list_agent_tools(has_github: bool) -> list[dict]:
     async with make_client() as c:
         tools = await c.list_tools()
 
-    allowed = {"show_commit"}
+    allowed = {"show_commit", "read_code", "find_usages"}
     if has_github:
         allowed |= {"fetch_pr", "fetch_issue"}
 
@@ -129,6 +129,13 @@ def inject(name: str, args: dict, state: dict) -> dict:
             "repo": gh.get("repo", ""),
             "number": int(args.get("number", 0)),
         }
+
+    if name == "read_code":
+        return {"repo": state["repo"], "path": str(args.get("path", "")),
+                "start": int(args.get("start", 1)), "end": int(args.get("end", 1))}
+
+    if name == "find_usages":
+        return {"repo": state["repo"], "name": str(args.get("name", ""))}
 
     raise ValueError(f"Unknown tool {name}")
 

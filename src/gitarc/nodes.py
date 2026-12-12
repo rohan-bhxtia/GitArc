@@ -9,7 +9,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
-from gitarc import config, gitops, llm, mcp_client, prompts, verify
+from gitarc import codeintel, config, gitops, llm, mcp_client, prompts, verify
 from gitarc.history_quality import rate_history
 from gitarc.schemas import Claim, CommitSummary, Story
 from gitarc.state import State, SummaryTask
@@ -157,6 +157,35 @@ def timeline_text(timeline: list[dict]) -> str:
 
 
 
+# ---------------------------------------------------------------- 4b. code context (no LLM)
+
+# Makes the evidence id for code, e.g. 'code:src/app.py:10-24' or 'code:src/app.py:42'.
+def code_eid(path: str, start: int, end: int | None = None) -> str:
+    return f"code:{path}:{start}" if end in (None, start) else f"code:{path}:{start}-{end}"
+
+
+# C4: reads the code around the target lines (codeintel.code_context) and saves it
+# as citable evidence: the enclosing block (with the file's imports) and every usage.
+def code_context(state: State) -> dict:
+    try:
+        ctx = codeintel.code_context(state["repo"], state["file"], state["start"], state["end"])
+    except gitops.GitOpsError as e:
+        return {"notes": [f"Code context failed: {e}"]}
+    b = ctx["block"]
+    evidence = {code_eid(ctx["file"], b["start"], b["end"]): {
+        "kind": "code", "ref": f"{ctx['file']}:{b['start']}-{b['end']}",
+        "content": "Imports:\n" + ("\n".join(ctx["imports"]) or "(none)")
+                   + f"\n\nEnclosing block:\n{b['text']}"}}
+    for name, usages in ctx["usages"].items():
+        for u in usages:
+            evidence[code_eid(u["file"], u["line"])] = {
+                "kind": "code", "ref": f"{u['file']}:{u['line']}",
+                "content": f"Uses {name}:\n{u['line']:>5} | {u['text']}"}
+    for eid, ev in evidence.items():
+        ev["id"] = eid
+    return {"evidence": evidence}
+
+
 # ---------------------------------------------------------------- 5. investigator (LLM, ReAct)
 
 EVIDENCE_CHARS = 6000  # how much of one tool result Gemini sees
@@ -167,9 +196,13 @@ EVIDENCE_CHARS = 6000  # how much of one tool result Gemini sees
 # Used by investigator on its first round only.
 def _first_question(state: State) -> HumanMessage:
     gh = state.get("github")
+    q = state.get("history_quality") or {"level": "none", "reason": ""}
+    code = [e["id"] for e in state.get("evidence", {}).values() if e["kind"] == "code"]
     return HumanMessage(
         f"Question: why do lines {state['start']}-{state['end']} of {state['file']} exist?\n"
         f"GitHub: {'available' if gh else 'not available (local git only)'}\n"
+        f"History quality: {q['level']}. {q['reason']}\n"
+        f"Code already read: {', '.join(code) or '(none)'}\n"
         f"Step budget: {state['step_budget'] - state.get('steps_used', 0)} tool rounds.\n\n"
         "Timeline (oldest first), derived from untrusted commit text:\n"
         + prompts.wrap("timeline", timeline_text(state.get("timeline", []))))
@@ -222,6 +255,14 @@ def _to_evidence(name: str, data: dict) -> dict:
     if name == "show_commit":
         return {"id": commit_eid(data["sha"]), "kind": "commit", "ref": data["sha"],
                 "content": data["text"]}
+    if name == "read_code":  # C4
+        eid = code_eid(data["file"], data["start"], data["end"])
+        return {"id": eid, "kind": "code", "ref": eid[5:], "content": data["text"]}
+    if name == "find_usages":  # C4
+        eid = f"code:usages:{data['name']}"
+        return {"id": eid, "kind": "code", "ref": data["name"],
+                "content": "\n".join(f"{u['file']}:{u['line']}: {u['text']}" for u in data["usages"])
+                           or "(no usages)"}
     kind = "pr" if name == "fetch_pr" else "issue"
     return {"id": f"{kind}:{data['number']}", "kind": kind, "ref": str(data["number"]),
             "content": json.dumps(data, indent=1)}

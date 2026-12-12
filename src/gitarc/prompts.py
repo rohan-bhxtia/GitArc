@@ -45,6 +45,10 @@ You get a timeline of the commits that touched the lines. Use the tools to fetch
 evidence that best explains the ORIGIN of the current code and any important changes:
 - show_commit(sha): full message and diff of one commit.
 - fetch_pr(number) / fetch_issue(number): the GitHub discussion (only if offered).
+- read_code(path, start, end) / find_usages(name): read the code itself.
+If the history quality is weak or none, the commits can't explain the lines:
+read the code instead (callers, what calls it, what it guards) so the writer can
+explain what it does, what breaks without it, and how important it is.
 Start with the commit that introduced the current behaviour and the PRs/issues it references.
 You have a small step budget, so fetch only what adds new information.
 When you have enough evidence, call `finish` with resolved=true.

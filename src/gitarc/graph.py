@@ -16,6 +16,7 @@ def build_graph(checkpointer=None):
     g.add_node("line_history", nodes.line_history)
     g.add_node("summarize_commit", nodes.summarize_commit)
     g.add_node("build_timeline", nodes.build_timeline)
+    g.add_node("code_context", nodes.code_context)
     g.add_node("investigator", nodes.investigator)
     g.add_node("tools", nodes.tools)
     g.add_node("write_story", nodes.write_story)
@@ -33,7 +34,9 @@ def build_graph(checkpointer=None):
     g.add_edge("summarize_commit", "build_timeline")
      
     # B4: the ReAct loop. investigator decides; tools fetches; repeat until done or out of budget.
-    g.add_edge("build_timeline", "investigator")
+    # C4: read the code (no LLM) before the agent starts.
+    g.add_edge("build_timeline", "code_context")
+    g.add_edge("code_context", "investigator")
     g.add_conditional_edges("investigator", nodes.route_after_investigator, ["tools", "write_story"])
     g.add_conditional_edges("tools", nodes.route_after_tools, ["investigator", "write_story"])
     
