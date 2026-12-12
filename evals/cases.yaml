@@ -46,6 +46,231 @@
     Two commits. Added in 2014 for lists from env vars (fixes issue 87); the 2022
     commit only added a type hint. The latest commit is not the reason.
 
+# --- added 2026-12-12: expected values copied from `git log -L<n>,<n>:<file>`
+# on the repos' default branches that day (origin = oldest commit git log -L shows).
+
+- id: httpx-transfer-encoding
+  checks: "Single commit with a PR"
+  github: encode/httpx
+  file: httpx/_models.py
+  line: 574
+  line_text: "if key.lower() == \"transfer-encoding\" and \"content-length\" in self.headers:"
+  expected_origin: "fbb21fb"
+  expected_ref: pr:1295
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    fbb21fb 2020-09-18 Drop ContentStream (#1295)
+
+- id: httpx-raw-headers
+  checks: "Weak origin message ('Rollin'') with later PRs"
+  github: encode/httpx
+  file: httpx/_models.py
+  line: 200
+  line_text: "return [(raw_key, value) for raw_key, _, value in self._list]"
+  expected_origin: "8a29a0a"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    c725387 2020-10-06 Preserve header casing (#1338)
+    19515e8 2020-08-21 Fix request auto headers (#1205)
+    8a29a0a 2019-04-26 Rollin'
+
+- id: httpx-verify-cafile
+  checks: "Newest commit is a version bump (red herring)"
+  github: encode/httpx
+  file: httpx/_config.py
+  line: 54
+  line_text: "return ssl.create_default_context(cafile=verify)"
+  expected_origin: "ce7e14d"
+  expected_ref: pr:3418
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    80960fa 2024-11-28 Version 0.28.0. (#3419)
+    ce7e14d 2024-11-28 Error on verify as str. (#3418)
+
+- id: httpx-digest-quoting
+  checks: "Single commit with a PR (digest auth)"
+  github: encode/httpx
+  file: httpx/_auth.py
+  line: 322
+  line_text: "if field not in NON_QUOTED_FIELDS"
+  expected_origin: "fd3b69d"
+  expected_ref: pr:332
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    fd3b69d 2019-09-10 Add DigestAuth middleware (#332)
+
+- id: httpx-lazy-httpcore
+  checks: "Single commit with a PR (lazy imports)"
+  github: encode/httpx
+  file: httpx/_transports/default.py
+  line: 99
+  line_text: "HTTPCORE_EXC_MAP = _load_httpcore_exceptions()"
+  expected_origin: "e9cabc8"
+  expected_ref: pr:3377
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    e9cabc8 2024-10-29 made dependencies on certifi and httpcore only load when required (#3377)
+
+- id: httpx-auth-flow
+  checks: "Origin vs. a later lint-only commit"
+  github: encode/httpx
+  file: httpx/_client.py
+  line: 949
+  line_text: "next_request = auth_flow.send(response)"
+  expected_origin: "930f377"
+  expected_ref: pr:1273
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    b43af72 2021-06-16 Treat warnings as errors (#1687)
+    1a6e254 2021-03-24 Transport API (#1522)
+    930f377 2020-09-10 Switch auth/redirect methods to follow flow of execution better (#1273)
+
+- id: httpx-proxy-wildcard
+  checks: "Single refactor commit with a PR"
+  github: encode/httpx
+  file: httpx/_utils.py
+  line: 181
+  line_text: "domain = re.escape(url.host[2:])"
+  expected_origin: "a416106"
+  expected_ref: pr:1943
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    a416106 2022-02-09 Refactor `httpx/_utils.py` (#1943)
+
+- id: click-param-lowercase
+  checks: "Formatting commit (black) is a red herring"
+  github: pallets/click
+  file: src/click/core.py
+  line: 4323
+  line_text: "name = name.replace(\"-\", \"_\").lower()"
+  expected_origin: "38b3b41"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    93ba3ba 2020-03-06 apply black
+    f353cf1 2014-05-10 Uppercase parameters are lowercased for keyword args.
+    38b3b41 2014-05-06 Added support for alternative prefix chars
+
+- id: click-fs-decode
+  checks: "Origin plus a later crash fix"
+  github: pallets/click
+  file: src/click/utils.py
+  line: 51
+  line_text: "return value.decode(sys.getfilesystemencoding())"
+  expected_origin: "535a835"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    43c2e7f 2023-04-09 format_filename replaces invalid bytes
+    be2c42b 2015-06-13 Fix crash if sys.getfilesystemencoding() is None
+    535a835 2014-04-29 Clean up unicode handling
+
+- id: click-range-repr
+  checks: "Single commit, no PR number"
+  github: pallets/click
+  file: src/click/types.py
+  line: 700
+  line_text: "return f\"{self.min}{lop}x{rop}{self.max}\""
+  expected_origin: "d77a0ae"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    d77a0ae 2020-08-10 refactor int, float, and range types with common bases
+
+- id: flask-g-setdefault
+  checks: "Origin plus a later bug fix (missing return)"
+  github: pallets/flask
+  file: src/flask/ctx.py
+  line: 103
+  line_text: "return self.__dict__.setdefault(name, default)"
+  expected_origin: "bbaf20d"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    a4df0fb 2016-02-02 Add missing return to g.setdefault
+    bbaf20d 2015-06-20 Add pop and setdefault to AppCtxGlobals
+
+- id: flask-cookie-name
+  checks: "Single commit, no PR number"
+  github: pallets/flask
+  file: src/flask/sessions.py
+  line: 340
+  line_text: "name = self.get_cookie_name(app)"
+  expected_origin: "0c0b31a"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    0c0b31a 2019-09-24 get_cookie_name in SessionInterface for easier overriding in SecureCookieSession
+
+- id: flask-url-adapter
+  checks: "Origin vs. a later move"
+  github: pallets/flask
+  file: src/flask/app.py
+  line: 1225
+  line_text: "url_adapter = self.create_url_adapter(None)"
+  expected_origin: "92acd05"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    39f9363 2022-05-14 finish moving url_for to app
+    92acd05 2022-05-02 add url_for method to app
+
+- id: requests-unprepared
+  checks: "Formatting commit is a red herring"
+  github: psf/requests
+  file: src/requests/sessions.py
+  line: 768
+  line_text: "raise ValueError(\"You can only send PreparedRequests.\")"
+  expected_origin: "b0657cf"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    2a6f290 2022-04-29 Add automatic code formatting to Requests (#6095)
+    b0657cf 2013-02-06 Guard against users sending unprepared requests.
+
+- id: requests-digest-4xx
+  checks: "Single commit, reason in the subject"
+  github: psf/requests
+  file: src/requests/auth.py
+  line: 282
+  line_text: "if not 400 <= r.status_code < 500:"
+  expected_origin: "8a58427"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    8a58427 2017-01-27 Only send HTTPDigestAuth on 4xx challenges
+
+- id: requests-cert-files
+  checks: "Messy early history ('working!!!')"
+  github: psf/requests
+  file: src/requests/adapters.py
+  line: 349
+  line_text: "if not isinstance(cert, basestring):"
+  expected_origin: "88d4143"
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    f1ba27f 2012-12-19 Fix stupid, stupid logic error.
+    8cb904b 2012-12-19 Correctly identify cert files.
+    5ce4b69 2012-12-15 working!!!
+    88d4143 2012-12-15 base adapter
+
+- id: requests-json-bom
+  checks: "Single commit, no PR number"
+  github: psf/requests
+  file: src/requests/utils.py
+  line: 1020
+  line_text: "if sample[:2] in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):"
+  expected_origin: "4decc79"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    4decc79 2012-10-25 Use a JSON-specific encoding detection when no encoding has been specified.
+
+- id: requests-request-repr
+  checks: "Junk history: 'basics working' + formatting"
+  github: psf/requests
+  file: src/requests/models.py
+  line: 358
+  line_text: "return f\"<Request [{self.method}]>\""
+  expected_origin: "366e8e8"
+  expected_history: weak
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    2a6f290 2022-04-29 Add automatic code formatting to Requests (#6095)
+    366e8e8 2012-12-15 basics working
+
+
 - id: weak-history
   checks: "Junk commit messages: answer must come from the code"
   local: weak

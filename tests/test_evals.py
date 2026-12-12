@@ -17,7 +17,7 @@ def isolated(tmp_path, monkeypatch):
 
 def test_cases_file_is_complete():
     cases = ev.load_cases()
-    assert 3 <= len(cases) <= 6
+    assert len(cases) >= 20
     assert len({c["id"] for c in cases}) == len(cases)            # ids are unique
     for c in cases:
         assert ("github" in c) != ("local" in c)                  # exactly one source
