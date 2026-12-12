@@ -1,8 +1,8 @@
 // The finished story: summary, cited claims, timeline, open questions, stats.
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { AlertTriangle, ShieldCheck, Sparkles, Copy, Check, FileCode2, ExternalLink, NotebookPen } from 'lucide-react'
-import type { WhyRequest, WhyResult } from '../lib/api'
+import { AlertTriangle, ShieldCheck, Sparkles, Copy, Check, FileCode2, ExternalLink, NotebookPen, Search } from 'lucide-react'
+import type { Claim, CodeAnalysis, WhyRequest, WhyResult } from '../lib/api'
 import { kindOf, shortId } from '../lib/api'
 import { fmtSecs } from '../lib/run'
 import { KindIcon } from './RunPanel'
@@ -11,6 +11,7 @@ const CHIP: Record<string, string> = {
   commit: 'border-arc/30 bg-arc/[0.07] text-arc hover:bg-arc/15 hover:border-arc/60 hover:shadow-[0_0_14px_-2px_rgba(52,245,165,.6)]',
   pr: 'border-pr/30 bg-pr/[0.07] text-pr hover:bg-pr/15 hover:border-pr/60 hover:shadow-[0_0_14px_-2px_rgba(167,139,250,.6)]',
   issue: 'border-issue/30 bg-issue/[0.07] text-issue hover:bg-issue/15 hover:border-issue/60 hover:shadow-[0_0_14px_-2px_rgba(251,191,36,.55)]',
+  code: 'border-sky-300/30 bg-sky-300/[0.07] text-sky-300 hover:bg-sky-300/15 hover:border-sky-300/60',
 }
 
 export function Chip({ id, onOpen, onHover }: { id: string; onOpen: (id: string) => void; onHover?: (id: string | null) => void }) {
@@ -18,7 +19,7 @@ export function Chip({ id, onOpen, onHover }: { id: string; onOpen: (id: string)
   return (
     <button onClick={() => onOpen(id)} onMouseEnter={() => onHover?.(id)} onMouseLeave={() => onHover?.(null)}
       className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[11px] transition-all ${CHIP[k]}`}>
-      <KindIcon id={id} size={11} />{k === 'commit' ? '' : k === 'pr' ? 'PR ' : 'issue '}{shortId(id)}
+      <KindIcon id={id} size={11} />{k === 'pr' ? 'PR ' : k === 'issue' ? 'issue ' : ''}{shortId(id)}
     </button>
   )
 }
@@ -32,7 +33,8 @@ export function Answer({ result, request, durationMs, onOpen }: Props) {
   const { story } = result
   const [hover, setHover] = useState<string | null>(null)
   const cited = new Set(story.claims.flatMap(c => c.evidence_ids))
-  const counts = { commit: 0, pr: 0, issue: 0 }
+  const counts = { commit: 0, pr: 0, issue: 0, code: 0 }
+  const weak = story.history_quality && story.history_quality.level !== 'strong'
   for (const id of result.evidence_ids) counts[kindOf(id)]++
   const target = `${request.file}:${request.line}${request.end_line ? `–${request.end_line}` : ''}`
 
@@ -55,7 +57,11 @@ export function Answer({ result, request, durationMs, onOpen }: Props) {
           <CopyButton text={toMarkdown(result, target)} />
         </div>
         <p className="text-balance text-xl leading-relaxed text-ink-100 sm:text-[22px]">{story.summary}</p>
+        {weak && <WeakHistory reason={story.history_quality!.reason} />}
       </motion.section>
+
+      {/* C7: from code. Shown first when the history is weak, since it carries the answer. */}
+      {weak && story.code && <CodeSection code={story.code} onOpen={onOpen} />}
 
       {/* stats */}
       <motion.div {...rise(1)} className="grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -63,7 +69,7 @@ export function Answer({ result, request, durationMs, onOpen }: Props) {
         <Stat label="llm calls" value={result.llm_calls} />
         <Stat label="agent steps" value={result.steps_used} />
         <Stat label="evidence" value={result.evidence_ids.length}
-          sub={<span className="flex gap-2"><span className="text-arc">{counts.commit}c</span><span className="text-pr">{counts.pr}pr</span><span className="text-issue">{counts.issue}i</span></span>} />
+          sub={<span className="flex gap-2"><span className="text-arc">{counts.commit}c</span><span className="text-pr">{counts.pr}pr</span><span className="text-issue">{counts.issue}i</span><span className="text-sky-300">{counts.code}code</span></span>} />
         <Stat label="citations" value={result.retries ? `${result.retries} retry` : 'verified'} accent={!result.retries}
           icon={<ShieldCheck size={14} className={result.retries ? 'text-issue' : 'text-arc'} />} />
       </motion.div>
@@ -71,8 +77,8 @@ export function Answer({ result, request, durationMs, onOpen }: Props) {
       <div className="grid gap-6 lg:grid-cols-[1.15fr_1fr]">
         {/* claims */}
         <motion.section {...rise(2)} className="space-y-3">
-          <SectionTitle title="Why it exists" sub={`${story.claims.length} cited claims`} />
-          {story.claims.length === 0 && <Empty text="No claims could be backed by evidence." />}
+          <SectionTitle title="Why it exists (from history)" sub={`${story.claims.length} cited claims`} />
+          {story.claims.length === 0 && <Empty text={weak ? 'The commit history has no reason to cite.' : 'No claims could be backed by evidence.'} />}
           {story.claims.map((c, i) => (
             <motion.div key={i} {...rise(3 + i)}
               className="group rounded-xl border border-white/[0.07] bg-ink-850/70 p-4 transition hover:border-white/15 hover:bg-ink-800/70">
@@ -116,7 +122,64 @@ export function Answer({ result, request, durationMs, onOpen }: Props) {
           <Timeline result={result} cited={cited} hover={hover} onOpen={onOpen} />
         </motion.section>
       </div>
+
+      {!weak && story.code && <CodeSection code={story.code} onOpen={onOpen} />}
     </div>
+  )
+}
+
+// C7: the plain warning that the commits can't explain these lines.
+function WeakHistory({ reason }: { reason: string }) {
+  return (
+    <div className="mt-5 flex gap-3 rounded-xl border border-issue/25 bg-issue/[0.05] p-4 text-sm leading-relaxed">
+      <AlertTriangle size={16} className="mt-0.5 shrink-0 text-issue" />
+      <div>
+        <div className="font-medium text-issue">The commit history is too weak to explain these lines</div>
+        <p className="mt-1 text-ink-200">{reason} So gitarc read the code itself and where it is used. The section below is
+          its reading of the code, cited to file:line, not the author's stated reason.</p>
+      </div>
+    </div>
+  )
+}
+
+const IMPORTANCE: Record<string, string> = {
+  low: 'border-ink-400/40 text-ink-200', medium: 'border-sky-300/40 text-sky-300',
+  high: 'border-issue/50 text-issue', critical: 'border-bad/60 bg-bad/10 text-bad',
+}
+
+// C7: "What it does (from code)": what it does, what breaks without it, how important it is.
+function CodeSection({ code, onOpen }: { code: CodeAnalysis; onOpen: (id: string) => void }) {
+  const parts: [string, Claim[]][] = [
+    ['What it does', code.what_it_does], ['What breaks without it', code.if_removed],
+    ['Why it matters', code.importance_reasons]]
+  return (
+    <motion.section {...rise(2)} className="rounded-2xl border border-sky-300/15 bg-sky-300/[0.03] p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <Search size={16} className="text-sky-300" />
+        <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-ink-200">What it does (from code)</h2>
+        {code.importance && (
+          <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase ${IMPORTANCE[code.importance]}`}>
+            importance: {code.importance}
+          </span>
+        )}
+      </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        {parts.map(([title, claims]) => (
+          <div key={title}>
+            <h3 className="mb-2 font-mono text-[11px] uppercase tracking-widest text-ink-400">{title}</h3>
+            {claims.length === 0 && <p className="text-sm text-ink-400">Nothing could be backed by the code.</p>}
+            <ul className="space-y-3">
+              {claims.map((c, i) => (
+                <li key={i} className="rounded-xl border border-white/[0.07] bg-ink-850/70 p-3.5">
+                  <p className="text-[14px] leading-relaxed text-ink-100">{c.text}</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">{c.evidence_ids.map(id => <Chip key={id} id={id} onOpen={onOpen} />)}</div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+    </motion.section>
   )
 }
 
@@ -205,7 +268,11 @@ function toMarkdown(r: WhyResult, target: string) {
   const s = r.story
   return [
     `## Why \`${target}\` exists`, '', s.summary, '',
-    ...s.claims.map(c => `- ${c.text} (${c.evidence_ids.join(', ')})`), '',
+    ...(s.history_quality && s.history_quality.level !== 'strong' ? [`> ${s.history_quality.reason}`, ''] : []),
+    '### Why it exists (from history)', ...s.claims.map(c => `- ${c.text} (${c.evidence_ids.join(', ')})`), '',
+    ...(s.code ? [`### What it does (from code)${s.code.importance ? ` · importance: ${s.code.importance}` : ''}`,
+      ...[...s.code.what_it_does, ...s.code.if_removed, ...s.code.importance_reasons]
+        .map(c => `- ${c.text} (${c.evidence_ids.join(', ')})`), ''] : []),
     '### Timeline', ...s.timeline.map(t => `- ${t.date.slice(0, 10)} \`${t.sha.slice(0, 10)}\` ${t.event}`),
     ...(s.unresolved.length ? ['', '### Unresolved', ...s.unresolved.map(u => `- ${u}`)] : []),
   ].join('\n')
