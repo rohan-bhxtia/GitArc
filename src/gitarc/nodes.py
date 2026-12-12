@@ -9,8 +9,9 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langgraph.types import Send
 from pydantic import BaseModel, Field
 
-from gitarc import config, gitops, llm, mcp_client, prompts, verify
-from gitarc.schemas import Claim, CommitSummary, Story
+from gitarc import codeintel, config, gitops, llm, mcp_client, prompts, verify
+from gitarc.history_quality import rate_history
+from gitarc.schemas import Claim, CodeAnalysis, CommitSummary, Story
 from gitarc.state import State, SummaryTask
 
 
@@ -88,6 +89,8 @@ def fan_out(state: State):
 class SummaryOut(BaseModel):
     what_changed: str
     stated_reason: str | None = None
+    # C2: does the message (subject/body) say WHY, not just WHAT? Judged by the LLM, no word lists.
+    explains_why: bool = False
     referenced_prs: list[int] = Field(default_factory=list)
     referenced_issues: list[int] = Field(default_factory=list)
 
@@ -119,6 +122,7 @@ async def summarize_commit(task: SummaryTask) -> dict:
         prs = real_refs  # e.g. "Fix x (#212)": assume a squash-merge PR number
     summary = CommitSummary(sha=c["sha"], what_changed=out.what_changed,
                             stated_reason=out.stated_reason,
+                            explains_why=out.explains_why and bool(out.stated_reason),
                             referenced_prs=prs, referenced_issues=issues)
     return {"summaries": [summary.model_dump() | {"date": c["date"]}],
             "llm_calls": 1, "notes": notes}
@@ -130,6 +134,7 @@ async def summarize_commit(task: SummaryTask) -> dict:
 # Sorts the summaries oldest first and turns each into one timeline event,
 # with its stated reason and PR/issue references.
 # The timeline is shown to the investigator in _first_question.
+# C2: also rates the whole history (strong / weak / none) with history_quality.rate_history.
 def build_timeline(state: State) -> dict:
     timeline = []
     for s in sorted(state.get("summaries", []), key=lambda s: s["date"]):  # oldest first
@@ -141,7 +146,7 @@ def build_timeline(state: State) -> dict:
             event += f" (references {', '.join(refs)})"
         timeline.append({"sha": s["sha"], "date": s["date"], "event": event,
                          "evidence_ids": [commit_eid(s["sha"])]})
-    return {"timeline": timeline}
+    return {"timeline": timeline, "history_quality": rate_history(state.get("summaries", []))}
 
 
 # Formats the timeline as one line per commit for the LLM prompt.
@@ -150,6 +155,35 @@ def timeline_text(timeline: list[dict]) -> str:
     return "\n".join(f"- {t['date'][:10]} {t['sha'][:12]}: {t['event']}" for t in timeline) or "(no commits)"
 
 
+
+
+# ---------------------------------------------------------------- 4b. code context (no LLM)
+
+# Makes the evidence id for code, e.g. 'code:src/app.py:10-24' or 'code:src/app.py:42'.
+def code_eid(path: str, start: int, end: int | None = None) -> str:
+    return f"code:{path}:{start}" if end in (None, start) else f"code:{path}:{start}-{end}"
+
+
+# C4: reads the code around the target lines (codeintel.code_context) and saves it
+# as citable evidence: the enclosing block (with the file's imports) and every usage.
+def code_context(state: State) -> dict:
+    try:
+        ctx = codeintel.code_context(state["repo"], state["file"], state["start"], state["end"])
+    except gitops.GitOpsError as e:
+        return {"notes": [f"Code context failed: {e}"]}
+    b = ctx["block"]
+    evidence = {code_eid(ctx["file"], b["start"], b["end"]): {
+        "kind": "code", "ref": f"{ctx['file']}:{b['start']}-{b['end']}",
+        "content": "Imports:\n" + ("\n".join(ctx["imports"]) or "(none)")
+                   + f"\n\nEnclosing block:\n{b['text']}"}}
+    for name, usages in ctx["usages"].items():
+        for u in usages:
+            evidence[code_eid(u["file"], u["line"])] = {
+                "kind": "code", "ref": f"{u['file']}:{u['line']}",
+                "content": f"Uses {name}:\n{u['line']:>5} | {u['text']}"}
+    for eid, ev in evidence.items():
+        ev["id"] = eid
+    return {"evidence": evidence}
 
 
 # ---------------------------------------------------------------- 5. investigator (LLM, ReAct)
@@ -162,9 +196,13 @@ EVIDENCE_CHARS = 6000  # how much of one tool result Gemini sees
 # Used by investigator on its first round only.
 def _first_question(state: State) -> HumanMessage:
     gh = state.get("github")
+    q = state.get("history_quality") or {"level": "none", "reason": ""}
+    code = [e["id"] for e in state.get("evidence", {}).values() if e["kind"] == "code"]
     return HumanMessage(
         f"Question: why do lines {state['start']}-{state['end']} of {state['file']} exist?\n"
         f"GitHub: {'available' if gh else 'not available (local git only)'}\n"
+        f"History quality: {q['level']}. {q['reason']}\n"
+        f"Code already read: {', '.join(code) or '(none)'}\n"
         f"Step budget: {state['step_budget'] - state.get('steps_used', 0)} tool rounds.\n\n"
         "Timeline (oldest first), derived from untrusted commit text:\n"
         + prompts.wrap("timeline", timeline_text(state.get("timeline", []))))
@@ -217,6 +255,14 @@ def _to_evidence(name: str, data: dict) -> dict:
     if name == "show_commit":
         return {"id": commit_eid(data["sha"]), "kind": "commit", "ref": data["sha"],
                 "content": data["text"]}
+    if name == "read_code":  # C4
+        eid = code_eid(data["file"], data["start"], data["end"])
+        return {"id": eid, "kind": "code", "ref": eid[5:], "content": data["text"]}
+    if name == "find_usages":  # C4
+        eid = f"code:usages:{data['name']}"
+        return {"id": eid, "kind": "code", "ref": data["name"],
+                "content": "\n".join(f"{u['file']}:{u['line']}: {u['text']}" for u in data["usages"])
+                           or "(no usages)"}
     kind = "pr" if name == "fetch_pr" else "issue"
     return {"id": f"{kind}:{data['number']}", "kind": kind, "ref": str(data["number"]),
             "content": json.dumps(data, indent=1)}
@@ -259,7 +305,9 @@ def route_after_tools(state: State) -> str:
 # write_story turns it into a Story (schemas.py); each Claim must cite evidence ids.
 class WriterOut(BaseModel):
     summary: str
-    claims: list[Claim] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list)       # "Why it exists (from history)"
+    # C5: "What it does (from code)". Not optional: Gemini rejects anyOf/null schemas.
+    code: CodeAnalysis = Field(default_factory=CodeAnalysis)
     unresolved: list[str] = Field(default_factory=list)
 
 
@@ -281,8 +329,10 @@ async def write_story(state: State) -> dict:
     evidence = state.get("evidence", {})
     ev_text = "\n\n".join(prompts.wrap(e["id"], e["content"][:EVIDENCE_CHARS])
                           for e in evidence.values())
+    q = state.get("history_quality") or {"level": "none", "reason": ""}
     msgs = [SystemMessage(prompts.WRITER_SYSTEM), HumanMessage("\n\n".join([
         f"Explain why lines {state['start']}-{state['end']} of {state['file']} exist.",
+        f"History quality: {q['level']}. {q['reason']}",
         f"Valid evidence ids: {', '.join(evidence) or '(none)'}",
         origin_text(state.get("commits", [])),
         "Timeline (oldest first):\n" + prompts.wrap("timeline", timeline_text(state.get("timeline", []))),
@@ -302,9 +352,11 @@ async def write_story(state: State) -> dict:
             story = (await llm.get_model().with_structured_output(WriterOut).ainvoke(msgs)).model_dump()
         except Exception as e:  # rate limit, bad JSON...
             story = _fallback_story(state, f"writer failed: {type(e).__name__}")
+            story["unresolved"].append(f"Writer error: {str(e)[:300]}")  # the real reason, for debugging
     if not state.get("resolved"):
         story["unresolved"].append("The investigator did not confirm the reason with evidence.")
     story["timeline"] = state.get("timeline", [])
+    story["history_quality"] = state.get("history_quality")
        # Story() checks the shape (e.g. every claim cites at least one id). verify_citations checks the ids are real.
     return {"story": Story(**story).model_dump(), "llm_calls": calls}
 

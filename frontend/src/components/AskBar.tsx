@@ -160,7 +160,7 @@ export function AskBar({ values, onChange, onSubmit, onCancel, running, compact 
             <Field n={3} k="line" label="From line" hint="The line you're curious about" example={github ? '2400' : '401'} error={errors.line}>
               {input('line', 'e.g. 401')}
             </Field>
-            <Field k="end" label="To line" optional hint="For a range, up to 20 lines" error={errors.end}>
+            <Field k="end" label="To line" optional hint="For a range, up to 100 lines" error={errors.end}>
               {input('end', 'leave empty for one line')}
             </Field>
             <div className="col-span-2 sm:col-span-1 sm:pt-[26px]">{button}</div>

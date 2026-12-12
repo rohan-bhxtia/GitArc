@@ -52,7 +52,7 @@ async def test_no_github_hides_pr_tools(toy_repo):
     model = FakeModel(on_tools=lambda m: ai(call("finish", resolved=False)))
     llm.set_model(model)
     await nodes.investigator(start_state(toy_repo, github=False))
-    assert {t["function"]["name"] for t in model.bound_tools} == {"show_commit", "finish"}
+    assert {t["function"]["name"] for t in model.bound_tools} == {"show_commit", "read_code", "find_usages", "finish"}
 
 
 async def test_fetch_pr_goes_through_mcp(toy_repo, monkeypatch):

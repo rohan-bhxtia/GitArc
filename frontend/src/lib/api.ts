@@ -2,12 +2,21 @@
 
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'
 
-export type Kind = 'commit' | 'pr' | 'issue'
+export type Kind = 'commit' | 'pr' | 'issue' | 'code'
 
 export interface Evidence { id: string; kind: Kind; ref: string; content: string }
 export interface Claim { text: string; evidence_ids: string[] }
 export interface TimelineEntry { sha: string; date: string; event: string; evidence_ids: string[] }
-export interface Story { summary: string; claims: Claim[]; timeline: TimelineEntry[]; unresolved: string[] }
+export interface HistoryQuality { level: 'strong' | 'weak' | 'none'; reason: string; weak_shas: string[] }
+export type Importance = 'unknown' | 'low' | 'medium' | 'high' | 'critical'
+export interface CodeAnalysis {
+  what_it_does: Claim[]; if_removed: Claim[]; importance: Importance | null; importance_reasons: Claim[]
+}
+export interface Story {
+  summary: string; claims: Claim[]; timeline: TimelineEntry[]; unresolved: string[]
+  history_quality?: HistoryQuality | null   // C2: is the commit history good enough?
+  code?: CodeAnalysis | null                // C5: "What it does (from code)"
+}
 export interface GitHubRepo { owner: string; repo: string }
 
 export interface WhyResult {
@@ -104,11 +113,12 @@ export async function streamWhy(req: WhyRequest, h: StreamHandlers, signal: Abor
 // --- evidence helpers ---------------------------------------------------
 
 export function kindOf(id: string): Kind {
-  return id.startsWith('pr:') ? 'pr' : id.startsWith('issue:') ? 'issue' : 'commit'
+  return id.startsWith('pr:') ? 'pr' : id.startsWith('issue:') ? 'issue' : id.startsWith('code:') ? 'code' : 'commit'
 }
 
 export function shortId(id: string): string {
   const [k, v] = id.split(':')
+  if (k === 'code') return id.slice(5).split('/').pop()!   // code:src/app.py:10-24 -> app.py:10-24
   return k === 'commit' ? v.slice(0, 7) : `#${v}`
 }
 
@@ -117,6 +127,10 @@ export function githubUrl(id: string, gh?: GitHubRepo | null, ev?: Evidence): st
   const base = `https://github.com/${gh.owner}/${gh.repo}`
   const ref = ev?.ref ?? id.split(':')[1]
   const k = kindOf(id)
+  if (k === 'code') {   // code:path:10-24 -> blob link with line anchors
+    const m = id.match(/^code:(.+):(\d+)(?:-(\d+))?$/)
+    return m && m[1] !== 'usages' ? `${base}/blob/HEAD/${m[1]}#L${m[2]}${m[3] ? `-L${m[3]}` : ''}` : null
+  }
   return k === 'commit' ? `${base}/commit/${ref}` : k === 'pr' ? `${base}/pull/${ref}` : `${base}/issues/${ref}`
 }
 

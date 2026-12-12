@@ -54,7 +54,7 @@ export function validate(v: AskValues): AskErrors {
   if (v.end.trim()) {
     const end = Number(v.end)
     if (!Number.isInteger(end) || end < line) e.end = 'Must be ≥ the start line'
-    else if (end - line + 1 > 20) e.end = 'At most 20 lines at once'
+    else if (end - line + 1 > 100) e.end = 'At most 100 lines at once'
   }
   return e
 }

@@ -10,14 +10,15 @@ def memory(monkeypatch):
 
 async def test_agent_tools_hide_injected_params(memory):
     specs = {t["function"]["name"]: t["function"] for t in await mcp_client.list_agent_tools(True)}
-    assert set(specs) == {"show_commit", "fetch_pr", "fetch_issue", "finish"}
+    assert set(specs) == {"show_commit", "fetch_pr", "fetch_issue", "read_code", "find_usages", "finish"}
+    assert list(specs["read_code"]["parameters"]["properties"]) == ["path", "start", "end"]  # repo hidden
     assert list(specs["show_commit"]["parameters"]["properties"]) == ["sha"]
     assert list(specs["fetch_pr"]["parameters"]["properties"]) == ["number"]
 
 
 async def test_no_github_means_no_pr_tools(memory):
     names = {t["function"]["name"] for t in await mcp_client.list_agent_tools(False)}
-    assert names == {"show_commit", "finish"}
+    assert names == {"show_commit", "read_code", "find_usages", "finish"}
 
 
 def test_inject_uses_state_not_llm():

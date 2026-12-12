@@ -76,6 +76,11 @@ def test_bad_ranges_rejected(toy_repo, start, end):
         gitops.validate_target(toy_repo, "app.py", start, end)
 
 
+def test_range_limit_is_100(toy_repo):
+    with pytest.raises(GitOpsError, match="Range too large: max 100"):
+        gitops.validate_target(toy_repo, "app.py", 1, 101)
+
+
 def test_missing_file_rejected(toy_repo):
     with pytest.raises(GitOpsError, match="does not exist"):
         gitops.validate_target(toy_repo, "nope.py", 1)

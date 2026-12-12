@@ -1,7 +1,7 @@
 // The live agent run: an animated pipeline on the left, the raw trace on the right.
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, X, ChevronDown, Wrench, GitCommitHorizontal, GitPullRequest, CircleDot } from 'lucide-react'
+import { Check, X, ChevronDown, Wrench, GitCommitHorizontal, GitPullRequest, CircleDot, FileCode2 } from 'lucide-react'
 import type { ProgressEvent } from '../lib/api'
 import { kindOf } from '../lib/api'
 import { stagesFor, deriveRun, fmtSecs, type RunView, type StageId, type StageState } from '../lib/run'
@@ -220,12 +220,13 @@ export function KindIcon({ id, size = 12 }: { id: string; size?: number }) {
   const k = kindOf(id)
   return k === 'pr' ? <GitPullRequest size={size} className="text-pr" />
     : k === 'issue' ? <CircleDot size={size} className="text-issue" />
+    : k === 'code' ? <FileCode2 size={size} className="text-sky-300" />
     : <GitCommitHorizontal size={size} className="text-arc" />
 }
 
 const NODE_COLOR: Record<string, string> = {
   clone: 'text-pr', validate_target: 'text-ink-300', line_history: 'text-arc', summarize_commit: 'text-arc',
-  build_timeline: 'text-arc', investigator: 'text-pr', tools: 'text-issue',
+  build_timeline: 'text-arc', code_context: 'text-sky-300', investigator: 'text-pr', tools: 'text-issue',
   write_story: 'text-sky-300', verify_citations: 'text-sky-300',
 }
 

@@ -17,7 +17,7 @@ def isolated(tmp_path, monkeypatch):
 
 def test_cases_file_is_complete():
     cases = ev.load_cases()
-    assert 3 <= len(cases) <= 6
+    assert len(cases) >= 20
     assert len({c["id"] for c in cases}) == len(cases)            # ids are unique
     for c in cases:
         assert ("github" in c) != ("local" in c)                  # exactly one source
@@ -110,3 +110,31 @@ def test_results_page_headline():
     assert "| Prompt-injection resistance | pass | ✅ pass |" in page
     assert "| `inj` | attack | pass |" in page
     assert ev.results_page({}, cases).endswith("No successful runs yet.\n")
+
+
+# --- C8: the weak-history case
+
+def test_weak_repo_has_only_junk_messages():
+    repo = ev.build_weak_repo()
+    assert ev.find_line(repo / "util.py", "if value < low:", 2) == 2
+    log = ev.subprocess.run(["git", "-C", str(repo), "log", "--format=%s"],
+                            capture_output=True, text=True).stdout.split()
+    assert log == ["wip", "fix", "init"]
+
+
+async def test_weak_case_end_to_end_with_fake_model():
+    # Fake LLM: no message explains why; the writer fills the code section.
+    def fake(schema, msgs):
+        if schema.__name__ == "SummaryOut":
+            return schema(what_changed="changed clamp", stated_reason=None, explains_why=False)
+        ids = [l.split('"')[1] for l in msgs[-1].content.splitlines()
+               if l.startswith('<untrusted_evidence id="code:util.py')]
+        cite = [{"text": "Clamps low values (util.py:2)", "evidence_ids": ids[:1]}]
+        return schema(summary="The commit messages don't explain these lines, so this comes from the code.",
+                      code={"what_it_does": cite, "if_removed": cite, "importance": "medium",
+                            "importance_reasons": cite})
+    llm.set_model(FakeModel(fake, on_tools=lambda m: ai(call("finish", resolved=False))))
+    case = next(c for c in ev.load_cases() if c["id"] == "weak-history")
+    row = await ev.run_case(case)
+    assert row.get("error") is None
+    assert row["history"] == "hit"

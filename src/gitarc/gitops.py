@@ -29,6 +29,7 @@ ALLOWED = {
     ("cat-file",),
     ("rev-parse",),
     ("remote", "get-url"),
+    ("grep",),        # C3: find where a name is used (codeintel.find_usages)
 }
 
 _FIELD = "\x1f"   # separates fields inside one commit

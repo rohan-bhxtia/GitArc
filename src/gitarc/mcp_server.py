@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastmcp import FastMCP
 
-from gitarc import config, github, gitops
+from gitarc import codeintel, config, github, gitops
 
 mcp = FastMCP( 
     "gitarc",
@@ -51,6 +51,19 @@ def fetch_pr(owner: str, repo: str, number: int) -> dict:
 def fetch_issue(owner: str, repo: str, number: int) -> dict:
     """GitHub issue: title, truncated body, state."""
     return _safe(github.fetch_issue, owner, repo, number)
+
+
+# C4: code tools, so the agent can read the code itself when the history is weak.
+@mcp.tool(annotations=READ_ONLY)
+def read_code(repo: str, path: str, start: int, end: int) -> dict:
+    """Lines start..end of any file in the repo, numbered (max 150 lines)."""
+    return _safe(codeintel.read_code, repo, path, start, end)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def find_usages(repo: str, name: str) -> dict:
+    """Every place in the repo that uses `name` (whole word), as file:line."""
+    return _safe(lambda: {"name": name, "usages": codeintel.find_usages(repo, name)})
 
 
 def main() -> None:

@@ -12,7 +12,7 @@ load_dotenv()
 # --- Budgets ---
 MAX_COMMITS = 8          # commits per line history
 MAX_DIFF_LINES = 200     # truncate each diff
-MAX_RANGE_LINES = 20     # max lines a user can ask about
+MAX_RANGE_LINES = 100    # max lines a user can ask about
 INVESTIGATOR_STEPS = 4   # agent tool rounds
 EXTRA_STEPS = 4          # added if the user says "dig deeper"
 MAX_LLM_CALLS = 25       # hard cap per run

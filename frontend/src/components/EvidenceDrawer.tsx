@@ -24,7 +24,7 @@ export function EvidenceDrawer({ id, evidence, github, onClose, onOpen }: Props)
   const ev = id ? evidence?.[id] : undefined
   const url = id ? githubUrl(id, github, ev) : null
   const kind = id ? kindOf(id) : 'commit'
-  const label = kind === 'commit' ? 'Commit' : kind === 'pr' ? 'Pull request' : 'Issue'
+  const label = kind === 'commit' ? 'Commit' : kind === 'pr' ? 'Pull request' : kind === 'code' ? 'Code' : 'Issue'
 
   return (
     <AnimatePresence>
@@ -58,13 +58,18 @@ export function EvidenceDrawer({ id, evidence, github, onClose, onOpen }: Props)
                   The content for this evidence wasn't sent by the API.
                   {url && <> You can still <a className="text-arc underline" href={url} target="_blank" rel="noreferrer">open it on GitHub</a>.</>}
                 </div>
-              ) : ev.kind === 'commit' ? <CommitView ev={ev} /> : <GhItemView ev={ev} onOpen={onOpen} evidence={evidence} />}
+              ) : ev.kind === 'code' ? <CodeView ev={ev} /> : ev.kind === 'commit' ? <CommitView ev={ev} /> : <GhItemView ev={ev} onOpen={onOpen} evidence={evidence} />}
             </div>
           </motion.aside>
         </>
       )}
     </AnimatePresence>
   )
+}
+
+// C7: code evidence is already numbered (" 42 | code"), so show it as is.
+function CodeView({ ev }: { ev: Evidence }) {
+  return <pre className="overflow-x-auto p-5 font-mono text-[12px] leading-relaxed text-ink-200">{ev.content}</pre>
 }
 
 function CommitView({ ev }: { ev: Evidence }) {
