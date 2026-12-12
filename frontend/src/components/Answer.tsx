@@ -157,7 +157,7 @@ function CodeSection({ code, onOpen }: { code: CodeAnalysis; onOpen: (id: string
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Search size={16} className="text-sky-300" />
         <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-ink-200">What it does (from code)</h2>
-        {code.importance && (
+        {code.importance && code.importance !== 'unknown' && (
           <span className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase ${IMPORTANCE[code.importance]}`}>
             importance: {code.importance}
           </span>
@@ -270,7 +270,7 @@ function toMarkdown(r: WhyResult, target: string) {
     `## Why \`${target}\` exists`, '', s.summary, '',
     ...(s.history_quality && s.history_quality.level !== 'strong' ? [`> ${s.history_quality.reason}`, ''] : []),
     '### Why it exists (from history)', ...s.claims.map(c => `- ${c.text} (${c.evidence_ids.join(', ')})`), '',
-    ...(s.code ? [`### What it does (from code)${s.code.importance ? ` · importance: ${s.code.importance}` : ''}`,
+    ...(s.code ? [`### What it does (from code)${s.code.importance && s.code.importance !== 'unknown' ? ` · importance: ${s.code.importance}` : ''}`,
       ...[...s.code.what_it_does, ...s.code.if_removed, ...s.code.importance_reasons]
         .map(c => `- ${c.text} (${c.evidence_ids.join(', ')})`), ''] : []),
     '### Timeline', ...s.timeline.map(t => `- ${t.date.slice(0, 10)} \`${t.sha.slice(0, 10)}\` ${t.event}`),

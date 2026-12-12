@@ -306,7 +306,8 @@ def route_after_tools(state: State) -> str:
 class WriterOut(BaseModel):
     summary: str
     claims: list[Claim] = Field(default_factory=list)       # "Why it exists (from history)"
-    code: CodeAnalysis | None = None                         # C5: "What it does (from code)"
+    # C5: "What it does (from code)". Not optional: Gemini rejects anyOf/null schemas.
+    code: CodeAnalysis = Field(default_factory=CodeAnalysis)
     unresolved: list[str] = Field(default_factory=list)
 
 
@@ -351,6 +352,7 @@ async def write_story(state: State) -> dict:
             story = (await llm.get_model().with_structured_output(WriterOut).ainvoke(msgs)).model_dump()
         except Exception as e:  # rate limit, bad JSON...
             story = _fallback_story(state, f"writer failed: {type(e).__name__}")
+            story["unresolved"].append(f"Writer error: {str(e)[:300]}")  # the real reason, for debugging
     if not state.get("resolved"):
         story["unresolved"].append("The investigator did not confirm the reason with evidence.")
     story["timeline"] = state.get("timeline", [])

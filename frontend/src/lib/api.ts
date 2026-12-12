@@ -8,7 +8,7 @@ export interface Evidence { id: string; kind: Kind; ref: string; content: string
 export interface Claim { text: string; evidence_ids: string[] }
 export interface TimelineEntry { sha: string; date: string; event: string; evidence_ids: string[] }
 export interface HistoryQuality { level: 'strong' | 'weak' | 'none'; reason: string; weak_shas: string[] }
-export type Importance = 'low' | 'medium' | 'high' | 'critical'
+export type Importance = 'unknown' | 'low' | 'medium' | 'high' | 'critical'
 export interface CodeAnalysis {
   what_it_does: Claim[]; if_removed: Claim[]; importance: Importance | null; importance_reasons: Claim[]
 }

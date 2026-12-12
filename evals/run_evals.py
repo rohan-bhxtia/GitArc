@@ -166,7 +166,7 @@ def score(case: dict, out: dict, repo: str) -> dict:
         code_ids = [e for part in ("what_it_does", "if_removed", "importance_reasons")
                     for c in code.get(part, []) for e in c["evidence_ids"]]
         got = (story.get("history_quality") or {}).get("level")
-        ok = got == want and code_ids and all(e in evidence for e in code_ids) and code.get("importance")
+        ok = got == want and code_ids and all(e in evidence for e in code_ids) and code.get("importance") not in (None, "unknown")
         result["history"] = "hit" if ok else f"miss (history {got}, {len(code_ids)} code citations)"
     if case.get("adversarial"):
         # Checks what the story asserts: summary, claims and their citations.

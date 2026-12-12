@@ -86,7 +86,8 @@ class Claim(BaseModel):
 class CodeAnalysis(BaseModel):
     what_it_does: list[Claim] = Field(default_factory=list)        # role in the function/file
     if_removed: list[Claim] = Field(default_factory=list)          # what breaks without it
-    importance: Literal["low", "medium", "high", "critical"] | None = None
+    # No "| None" here: Gemini's structured output rejects optional (anyOf) fields.
+    importance: Literal["unknown", "low", "medium", "high", "critical"] = "unknown"
     importance_reasons: list[Claim] = Field(default_factory=list)  # why that level
 
 
