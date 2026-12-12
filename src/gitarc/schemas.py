@@ -48,6 +48,7 @@ class CommitSummary(BaseModel):
     sha: str  # which commit this summarises
     what_changed: str  # the change in plain words
     stated_reason: str | None = None  # why, if the commit says so; else None
+    explains_why: bool = False  # C2: the message explains WHY, not just WHAT (LLM judged)
     referenced_prs: list[int] = Field(default_factory=list)  # PR numbers mentioned, to fetch later
     referenced_issues: list[int] = Field(default_factory=list)  # issue numbers mentioned, to fetch later
 

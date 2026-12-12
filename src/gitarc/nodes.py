@@ -10,6 +10,7 @@ from langgraph.types import Send
 from pydantic import BaseModel, Field
 
 from gitarc import config, gitops, llm, mcp_client, prompts, verify
+from gitarc.history_quality import rate_history
 from gitarc.schemas import Claim, CommitSummary, Story
 from gitarc.state import State, SummaryTask
 
@@ -88,6 +89,8 @@ def fan_out(state: State):
 class SummaryOut(BaseModel):
     what_changed: str
     stated_reason: str | None = None
+    # C2: does the message (subject/body) say WHY, not just WHAT? Judged by the LLM, no word lists.
+    explains_why: bool = False
     referenced_prs: list[int] = Field(default_factory=list)
     referenced_issues: list[int] = Field(default_factory=list)
 
@@ -119,6 +122,7 @@ async def summarize_commit(task: SummaryTask) -> dict:
         prs = real_refs  # e.g. "Fix x (#212)": assume a squash-merge PR number
     summary = CommitSummary(sha=c["sha"], what_changed=out.what_changed,
                             stated_reason=out.stated_reason,
+                            explains_why=out.explains_why and bool(out.stated_reason),
                             referenced_prs=prs, referenced_issues=issues)
     return {"summaries": [summary.model_dump() | {"date": c["date"]}],
             "llm_calls": 1, "notes": notes}
@@ -130,6 +134,7 @@ async def summarize_commit(task: SummaryTask) -> dict:
 # Sorts the summaries oldest first and turns each into one timeline event,
 # with its stated reason and PR/issue references.
 # The timeline is shown to the investigator in _first_question.
+# C2: also rates the whole history (strong / weak / none) with history_quality.rate_history.
 def build_timeline(state: State) -> dict:
     timeline = []
     for s in sorted(state.get("summaries", []), key=lambda s: s["date"]):  # oldest first
@@ -141,7 +146,7 @@ def build_timeline(state: State) -> dict:
             event += f" (references {', '.join(refs)})"
         timeline.append({"sha": s["sha"], "date": s["date"], "event": event,
                          "evidence_ids": [commit_eid(s["sha"])]})
-    return {"timeline": timeline}
+    return {"timeline": timeline, "history_quality": rate_history(state.get("summaries", []))}
 
 
 # Formats the timeline as one line per commit for the LLM prompt.

@@ -29,6 +29,7 @@ class State(TypedDict, total=False):
     commits: list[dict]
     summaries: Annotated[list[dict], add]       # parallel branches append safely
     timeline: list[dict]
+    history_quality: dict | None                 # C2: {level: strong|weak|none, reason, weak_shas}
     evidence: Annotated[dict[str, dict], merge]
 
     # investigation (B4-B6)

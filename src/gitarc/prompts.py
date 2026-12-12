@@ -29,6 +29,9 @@ SUMMARIZE_SYSTEM = f"""You summarise ONE git commit for a code historian.
 Focus only on how the commit changed the target lines shown in the diff.
 - what_changed: one or two plain sentences.
 - stated_reason: the reason the author gave (message/body), or null if none is stated. Do not guess.
+- explains_why: true only if the message itself says WHY the change was made
+  (a problem, goal or motivation). false if it only says WHAT changed or is vague,
+  e.g. "fix", "wip", "update file", "changes". Judge the message, not the diff.
 - referenced_prs / referenced_issues: numbers explicitly referenced (e.g. "#212").
   Squash-merge subjects like "Fix x (#212)" reference PR 212.
 {UNTRUSTED_RULES}"""
