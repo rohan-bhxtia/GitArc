@@ -271,6 +271,353 @@
     366e8e8 2012-12-15 basics working
 
 
+# --- added 2026-12-12 (batch 2), same method: values from `git log -L` that day.
+
+- id: httpx-merge-params
+  checks: "Origin PR vs. a dependency-bump commit"
+  github: encode/httpx
+  file: httpx/_client.py
+  line: 442
+  line_text: "return merged_queryparams.merge(params)"
+  expected_origin: "5dc646f"
+  expected_ref: pr:372
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    fa03b48 2021-10-15 Bump flake8-pie from 0.5.0 to 0.15.0 (#1879)
+    2abb2f2 2021-04-26 Immutable QueryParams (#1600)
+    5dc646f 2019-09-23 Adding params to Client (#372)
+
+- id: httpx-decoder-lookup
+  checks: "Vague origin ('Clean up...'), reason in a later PR"
+  github: encode/httpx
+  file: httpx/_models.py
+  line: 710
+  line_text: "decoder_cls = SUPPORTED_DECODERS[value]"
+  expected_origin: "4d908d0"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    de91fdf 2019-08-09 Ignore Content-Encoding headers that are invalid (#196)
+    dea4d42 2019-04-30 Rejig test and tighten up models API
+    4d908d0 2019-04-30 Clean up response interface
+
+- id: httpx-json-loads
+  checks: "Four commits, origin is an early PR"
+  github: encode/httpx
+  file: httpx/_models.py
+  line: 832
+  line_text: "return jsonlib.loads(self.content, **kwargs)"
+  expected_origin: "0cbf3c7"
+  expected_ref: pr:83
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    1d73150 2023-10-31 Cleanup response.json() method (#2911)
+    acb5e6a 2021-08-13 Add `charset_normalizer` detection. (#1791)
+    5442006 2019-07-11 Encoding detection in Response.json (#116)
+    0cbf3c7 2019-06-10 Sync or Async dispatch (#83)
+
+- id: httpx-timeout-unset
+  checks: "Single commit with a PR"
+  github: encode/httpx
+  file: httpx/_config.py
+  line: 122
+  line_text: "if isinstance(timeout, UnsetType):"
+  expected_origin: "dba83d4"
+  expected_ref: pr:1085
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    dba83d4 2020-07-31 httpx.Timeout must include a default (#1085)
+
+- id: httpx-proxy-credentials
+  checks: "Single commit with a PR (proxy auth)"
+  github: encode/httpx
+  file: httpx/_config.py
+  line: 219
+  line_text: "url = url.copy_with(username=None, password=None)"
+  expected_origin: "b234203"
+  expected_ref: pr:780
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    b234203 2020-01-20 Detect credentials in proxy URLs and create Proxy-authorization header (#780)
+
+- id: httpx-digest-header
+  checks: "Origin vs. a later bug-fix PR"
+  github: encode/httpx
+  file: httpx/_auth.py
+  line: 207
+  line_text: "if auth_header.lower().startswith(\"digest \"):"
+  expected_origin: "fd3b69d"
+  expected_ref: pr:332
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    33d339a 2020-09-01 Handle multiple auth headers correctly (#1240)
+    9409900 2020-07-31 Exception hierarchy (#1095)
+    6421575 2020-07-26 Tighten public API on auth classes (#1084)
+    fd3b69d 2019-09-10 Add DigestAuth middleware (#332)
+
+- id: httpx-newline-chars
+  checks: "Four commits, behaviour reshaped twice"
+  github: encode/httpx
+  file: httpx/_decoders.py
+  line: 335
+  line_text: "NEWLINE_CHARS = \"\\n\\r\\x0b\\x0c\\x1c\\x1d\\x1e\\x85\\u2028\\u2029\""
+  expected_origin: "248aa58"
+  expected_ref: pr:575
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    85c5898 2023-03-16 Change LineDecoder to match stdlib splitlines, resulting in significant speed up
+    20f4911 2020-07-23 Fixes for LineDecoding (#1075)
+    ad5e6eb 2020-07-21 Fixes #1033 - Ensure that text that spans 3 invocations before newline is handle
+    248aa58 2019-11-30 Add Response.stream_lines (#575)
+
+- id: httpx-urlencode-data
+  checks: "Origin refactor plus a later edge-case fix"
+  github: encode/httpx
+  file: httpx/_content.py
+  line: 145
+  line_text: "body = urlencode(plain_data, doseq=True).encode(\"utf-8\")"
+  expected_origin: "354c4ca"
+  expected_ref: pr:1296
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    c26425a 2021-03-26 Handle `data={"key": [None|int|float|bool]}` cases. (#1539)
+    354c4ca 2020-09-18 Refactor content streams (#1296)
+
+- id: httpx-no-proxy-wildcard
+  checks: "Single commit with a PR"
+  github: encode/httpx
+  file: httpx/_utils.py
+  line: 177
+  line_text: "if not url.host or url.host == \"*\":"
+  expected_origin: "682cad3"
+  expected_ref: pr:1103
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    682cad3 2020-08-02 Cleaner no proxy support (#1103)
+
+- id: click-windows-expand
+  checks: "Origin plus a later flag, no PR numbers"
+  github: pallets/click
+  file: src/click/core.py
+  line: 1975
+  line_text: "if os.name == \"nt\" and windows_expand_args:"
+  expected_origin: "ee4feaa"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    6439aae 2021-05-19 flag to control Windows pattern expansion
+    ee4feaa 2021-04-01 expand patterns in Windows args
+
+- id: click-get-help
+  checks: "Origin is 'Initial commit'"
+  github: pallets/click
+  file: src/click/core.py
+  line: 854
+  line_text: "return self.command.get_help(self)"
+  expected_origin: "4101de3"
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    373d92d 2014-05-02 Documented the format options a bit and made them public.
+    981172f 2014-05-02 Greatly refactored help formatting by moving it from optparse to a higher level.
+    141a692 2014-05-01 Removed some dead code in optparse
+    4101de3 2014-04-24 Initial commit
+
+- id: click-guess-tuple
+  checks: "Newest commit is a refactor (red herring)"
+  github: pallets/click
+  file: src/click/types.py
+  line: 1337
+  line_text: "if isinstance(guessed, tuple):"
+  expected_origin: "3ddc556"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    d2e4a42 2026-04-30 Extract `_guess_type` from `convert_type` and add overloads (#3372)
+    3ddc556 2015-04-16 Fix type inference for multiple options
+
+- id: click-prompt-choices
+  checks: "Single commit, no PR number"
+  github: pallets/click
+  file: src/click/termui.py
+  line: 117
+  line_text: "if type is not None and show_choices and isinstance(type, Choice):"
+  expected_origin: "02ea9ee"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    02ea9ee 2016-06-13 Added list of choices to termui prompt for user data if the data requested is a 
+
+- id: click-short-help
+  checks: "Origin fixes an issue; later rewrites"
+  github: pallets/click
+  file: src/click/utils.py
+  line: 95
+  line_text: "return textwrap.shorten(text, max_length, placeholder=\"...\", break_on_hyphens=False)"
+  expected_origin: "a25bf13"
+  expected_ref: issue:53
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    f67c2bb 2026-09-11 Fix short help abbreviation
+    d48b59b 2021-04-14 fix make_default_short_help max_length, refactor
+    93ba3ba 2020-03-06 apply black
+    a25bf13 2014-05-02 Auto truncate short help instead of hiding it.  Fixes #53
+
+- id: click-pager-encoding
+  checks: "Origin plus two issue fixes"
+  github: pallets/click
+  file: src/click/_termui_impl.py
+  line: 647
+  line_text: "encoding = get_best_encoding(sys.stdout)"
+  expected_origin: "aef1650"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    b625654 2014-07-08 Fixed a regression for echo_via_pager on 3.x.  This fixes #185
+    9877d9a 2014-05-30 Fixed a bug in tempfile pager.  This fixes #107
+    aef1650 2014-05-26 Refactored pager support to not rely on pydoc
+
+- id: flask-flashes
+  checks: "Vague origin ('in with the new'), real reason later"
+  github: pallets/flask
+  file: src/flask/helpers.py
+  line: 348
+  line_text: "flashes = session.get(\"_flashes\", [])"
+  expected_origin: "d0dc89e"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    025589e 2019-05-06 Reformat with black
+    8445f0d 2012-03-02 Fixed assumption made on session implementations.
+    d0dc89e 2010-07-02 in with the new. i have the bits in places where i think they should be, now i j
+
+- id: flask-samesite-delete
+  checks: "Single commit with a PR"
+  github: pallets/flask
+  file: src/flask/sessions.py
+  line: 345
+  line_text: "samesite = self.get_cookie_samesite(app)"
+  expected_origin: "22987b6"
+  expected_ref: pr:3726
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    22987b6 2020-11-04 include samesite and secure when removing session cookie (#3726)
+
+- id: flask-envvar-silent
+  checks: "Vague origin plus a later fix"
+  github: pallets/flask
+  file: src/flask/config.py
+  line: 124
+  line_text: "return self.from_pyfile(rv, silent=silent)"
+  expected_origin: "d0dc89e"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    76773e1 2012-03-01 Fixed silent keyword arg to config.from_envvar.
+    d0dc89e 2010-07-02 in with the new. i have the bits in places where i think they should be, now i j
+
+- id: flask-run-cert
+  checks: "Formatting commit (black) is a red herring"
+  github: pallets/flask
+  file: src/flask/cli.py
+  line: 856
+  line_text: "raise click.BadParameter('\"--cert\" must also be specified.', ctx, param)"
+  expected_origin: "2beedab"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    025589e 2019-05-06 Reformat with black
+    2beedab 2018-01-22 add HTTPS support for flask run command
+
+- id: flask-routes-command
+  checks: "Origin plus two later tweaks"
+  github: pallets/flask
+  file: src/flask/cli.py
+  line: 1062
+  line_text: "rules = list(current_app.url_map.iter_rules())"
+  expected_origin: "1647179"
+  notes: >-
+    3 commit(s) per git log -L (newest first):
+    7ad7958 2017-04-25 add sort by match order sort by endpoint by default combine sort flags sort meth
+    b8e826c 2016-06-25 Added tests, fixed some minor alignment problems.
+    1647179 2015-04-26 Added routes command, which shows all the endpoints registered for the app.
+
+- id: requests-redirect-fragment
+  checks: "Single commit, reason in the subject"
+  github: psf/requests
+  file: src/requests/sessions.py
+  line: 232
+  line_text: "parsed = parsed._replace(fragment=previous_fragment)"
+  expected_origin: "f60324a"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    f60324a 2018-01-07 append previous url fragment on redirect
+
+- id: requests-rewind-body
+  checks: "Three tooling commits hide the origin"
+  github: psf/requests
+  file: src/requests/sessions.py
+  line: 278
+  line_text: "rewindable = prepared_request._body_position is not None and ("
+  expected_origin: "40402cd"
+  notes: >-
+    4 commit(s) per git log -L (newest first):
+    661970d 2026-06-08 Disable commonly ignored Pyright linting rules (#7497)
+    561e4b6 2026-05-03 Add inline types to Requests (#7272)
+    2a6f290 2022-04-29 Add automatic code formatting to Requests (#6095)
+    40402cd 2016-10-27 adding rewind for re-POST bodies
+
+- id: requests-reason-bytes
+  checks: "Single commit with a PR"
+  github: psf/requests
+  file: src/requests/models.py
+  line: 1148
+  line_text: "if isinstance(self.reason, bytes):"
+  expected_origin: "7700eca"
+  expected_ref: pr:3385
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    7700eca 2016-07-05 Support responses like `HTTP/1.1 404 Unicode chars` (#3385)
+
+- id: requests-proxy-error
+  checks: "Single commit, no PR number"
+  github: psf/requests
+  file: src/requests/adapters.py
+  line: 722
+  line_text: "if isinstance(e.reason, _ProxyError):"
+  expected_origin: "6ca9d71"
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    6ca9d71 2016-03-17 Raise a ProxyError for proxy related connection issues.
+
+- id: requests-netrc-env
+  checks: "Origin plus a formatting commit"
+  github: psf/requests
+  file: src/requests/utils.py
+  line: 239
+  line_text: "netrc_file = os.environ.get(\"NETRC\")"
+  expected_origin: "ba54371"
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    2a6f290 2022-04-29 Add automatic code formatting to Requests (#6095)
+    ba54371 2020-10-19 Respect the NETRC environment variable
+
+- id: requests-lookupdict-get
+  checks: "Junk history: 'supporting codes class' + 'blah'"
+  github: psf/requests
+  file: src/requests/structures.py
+  line: 130
+  line_text: "return self.__dict__.get(key, default)"
+  expected_origin: "6cead64"
+  expected_history: weak
+  notes: >-
+    2 commit(s) per git log -L (newest first):
+    b0e2e4f 2012-01-23 blah
+    6cead64 2011-08-13 supporting codes class
+
+- id: requests-jsondecode-pickle
+  checks: "Single commit fixing an issue"
+  github: psf/requests
+  file: src/requests/exceptions.py
+  line: 63
+  line_text: "return CompatJSONDecodeError.__reduce__(self)"
+  expected_origin: "3ff3ff2"
+  expected_ref: issue:6628
+  notes: >-
+    1 commit(s) per git log -L (newest first):
+    3ff3ff2 2024-01-31 Fix #6628 - JSONDecodeError are not deserializable
+
 - id: weak-history
   checks: "Junk commit messages: answer must come from the code"
   local: weak
