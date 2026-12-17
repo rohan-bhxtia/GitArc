@@ -88,3 +88,10 @@ async def test_read_code_tool_stays_in_repo(code_repo, monkeypatch):
             "read_code", {"path": "../../etc/passwd", "start": 1, "end": 2}, state))
     assert ok["text"].startswith("    1 | export function")
     assert "error" in bad
+
+
+def test_find_usages_skips_binary_files(code_repo, git):
+    (code_repo / "logo.bin").write_bytes(b"parseUrl\x00\x01")  # binary file that contains the name
+    git(code_repo, "add", ".")
+    git(code_repo, "commit", "-qm", "add binary")
+    assert {u["file"] for u in codeintel.find_usages(code_repo, "parseUrl")} == {"url.js", "main.js"}

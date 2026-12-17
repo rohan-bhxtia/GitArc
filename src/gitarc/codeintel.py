@@ -51,10 +51,13 @@ def enclosing_block(lines: list[str], start: int, end: int) -> tuple[int, int]:
 def find_usages(repo, name: str, file: str = "", skip_from: int = 0, skip_to: int = 0) -> list[dict]:
     if not SAFE_NAME.match(name):
         raise gitops.GitOpsError(f"Invalid name: {name!r}")
-    out = gitops._run_raw(gitops.resolve_repo(repo), ["grep", "-n", "-w", "-F", "-e", name, "--"], check=False)
+    out = gitops._run_raw(gitops.resolve_repo(repo), ["grep", "-n", "-I", "-w", "-F", "-e", name, "--"], check=False)
     usages = []
     for row in out.stdout.splitlines():
-        path, num, text = row.split(":", 2)
+        parts = row.split(":", 2)
+        if len(parts) < 3:  # not a "file:line:text" row, e.g. "Binary file x.png matches"
+            continue
+        path, num, text = parts
         if not (path == file and skip_from <= int(num) <= skip_to):
             usages.append({"file": path, "line": int(num), "text": text.strip()})
     return usages[:12]
