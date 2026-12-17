@@ -24,7 +24,7 @@ class CommitRef(BaseModel):
 class GitHubRepo(BaseModel):
     owner: str  # user or org, e.g. "langchain-ai"
     repo: str  # repo name, e.g. "langgraph"
-
+ 
 
 # A GitHub owner or repo name: letters, numbers, _ . - (1-100 chars). Blocks "/" so "../" can't reach the URL.
 GitHubName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_.-]{1,100}$")]
