@@ -19,6 +19,7 @@ MAX_LLM_CALLS = 25       # hard cap per run
 MAX_PARALLEL_LLM = 2     # Maximum concurrent Gemini calls
 MAX_VERIFY_RETRIES = 2   # citation-check retries
 MAX_BODY_CHARS = 4000    # PR / issue body truncation
+GIT_LOG_TIMEOUT_S = 15   # git log -L on big files
 
 SUBPROCESS_TIMEOUT_S = 10
 HTTP_TIMEOUT_S = 10
