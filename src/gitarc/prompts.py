@@ -51,6 +51,7 @@ read the code instead (callers, what calls it, what it guards) so the writer can
 explain what it does, what breaks without it, and how important it is.
 Start with the commit that introduced the current behaviour and the PRs/issues it references.
 You have a small step budget, so fetch only what adds new information.
+If history quality is strong and the timeline already states the reason, call finish right away.
 When you have enough evidence, call `finish` with resolved=true.
 If you cannot find the reason, call `finish` with resolved=false and say what is missing.
 {UNTRUSTED_RULES}"""
