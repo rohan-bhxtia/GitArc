@@ -1,21 +1,13 @@
-# Lets us write modern type hints without Python running them.
 from __future__ import annotations
-
-# re: check text patterns (like a commit SHA).
-# subprocess: run git from Python.
-# Path: work with file and folder paths safely.
 import re
 import subprocess
 from pathlib import Path
 
-# config: our limits (max commits, timeout, allowed folder).
-# CommitRef, GitHubRepo: the shapes we return data in.
 from gitarc import config
 from gitarc.schemas import CommitRef, GitHubRepo
 
-
-# What it is: our own error type for bad input or a failed git command.
-# Why we need it: other code can catch it and show the user a clear message.
+#our own custon error 
+#to classify other errors and git related errors
 class GitOpsError(ValueError):
     """Invalid input or a failed git call. Message is safe to show users."""
 
@@ -38,7 +30,7 @@ _RECORD = "\x1e"  # separates commits
 
 # --------------------------------------------------------------- validation
 
-# 1. checks whether the format of SHA is right or not ( it doesnt go to git for that)
+# checks SHA format
 def check_sha(sha: str) -> str:
     sha = (sha or "").strip().lower()
     if not SHA_RE.fullmatch(sha):
@@ -46,39 +38,44 @@ def check_sha(sha: str) -> str:
     return sha
 
 
-# 2. What it does: security block checks the repo folder is allowed or not.
-# Why we need it: keeps the tool from reading folders it shouldn't.
-# How it works: check the folder is allowed -> check it's a git repo -> find its top folder.
+# checks that:
+# 1. The project folder exists on your computer.
+# 2. It is inside an allowed directory.
+# 3. It is a valid Git repository.
 def resolve_repo(repo: str | Path) -> Path:
-    """Must be inside the allowed root, and must be a git repo."""
     root = config.allowed_root()
     path = Path(repo).expanduser().resolve()
-    # gitarc's own clone folder is always allowed, so GitHub clones work even
-    # when GITARC_ALLOWED_ROOT points somewhere else.
     clones = config.clone_dir()
-    if clones == path or clones in path.parents:
+    if path == clones or clones in path.parents:
         root = clones
     if path != root and root not in path.parents:
         raise GitOpsError(f"Repo path {path} is outside the allowed root {root}")
     if not path.is_dir():
         raise GitOpsError(f"Repo path {path} is not a directory")
-    out = _run_raw(path, ["rev-parse", "--is-inside-work-tree"], check=False)
-    if out.returncode != 0 or out.stdout.strip() != "true":
+    result = _run_raw(
+        path,
+        ["rev-parse", "--is-inside-work-tree"],
+        check=False
+    )
+    if result.returncode != 0:
         raise GitOpsError(f"{path} is not a git repository")
-    top = Path(_run_raw(path, ["rev-parse", "--show-toplevel"]).stdout.strip()).resolve()
+    if result.stdout.strip() != "true":
+        raise GitOpsError(f"{path} is not a git repository")
+    repo_root = _run_raw(path, ["rev-parse", "--show-toplevel"])
+    top = Path(repo_root.stdout.strip()).resolve()
     if top != root and root not in top.parents:
         raise GitOpsError(f"Repo top level {top} is outside the allowed root {root}")
     return top
 
 
-# 3. What it does: checks a file is inside the repo, and returns its path from the repo's top folder.
-# Why we need it: blocks tricks like "../../secrets.txt".
+#checks a file is inside the repo, and returns its path from the repo's top folder.
 def resolve_file(repo: Path, file: str) -> str:
     """Path relative to the repo; refuses anything outside it."""
     if not file or "\x00" in file:
         raise GitOpsError("Empty or invalid file path")
     if file.startswith("-"):
         raise GitOpsError(f"Invalid file path: {file!r}")
+    
     full = (repo / file).resolve()  # resolve() follows symlinks and ".."
     if repo not in full.parents:
         raise GitOpsError(f"File {file!r} is outside the repository")
@@ -87,27 +84,28 @@ def resolve_file(repo: Path, file: str) -> str:
     return full.relative_to(repo).as_posix()
 
 
-# 4. What it does: counts the lines in a file.
-# Why we need it: so we can refuse "line 500" when the file has only 100 lines.
+# counts the lines in a file.
 def count_lines(repo: Path, rel_file: str) -> int:
     with open(repo / rel_file, "rb") as fh:
         return sum(1 for _ in fh)
 
 
-# 5. What it does: runs all the checks together: repo, file and line numbers.
-# Why we need it: bad input fails right away, before we spend any AI calls.
+# runs all the checks together: repo, file and line numbers.
 def validate_target(repo: str | Path, file: str, start: int, end: int | None = None):
-    """Validate everything up front. Returns (repo_path, rel_file, start, end)."""
     repo_path = resolve_repo(repo)
     rel = resolve_file(repo_path, file)
-    end = start if end is None else end
-    if start < 1 or end < start:
+    if end is None:
+        end = start
+    if start < 1:
         raise GitOpsError(f"Invalid line range {start}-{end}")
-    if end - start + 1 > config.MAX_RANGE_LINES:
+    if end < start:
+        raise GitOpsError(f"Invalid line range {start}-{end}")
+    total_lines = end - start + 1
+    if total_lines > config.MAX_RANGE_LINES:
         raise GitOpsError(f"Range too large: max {config.MAX_RANGE_LINES} lines")
-    n = count_lines(repo_path, rel)
-    if end > n:
-        raise GitOpsError(f"Line {end} is past the end of {rel} ({n} lines)")
+    file_lines = count_lines(repo_path, rel)
+    if end > file_lines:
+        raise GitOpsError(f"Line {end} is past the end of {rel} ({file_lines} lines)")
     return repo_path, rel, start, end
 
 
