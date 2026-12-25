@@ -64,7 +64,7 @@ def resolve_repo(repo: str | Path) -> Path:
     repo_root = _run_raw(path, ["rev-parse", "--show-toplevel"])
     top = Path(repo_root.stdout.strip()).resolve()
     if top != root and root not in top.parents:
-        raise GitOpsError(f"Repo top level {top} is outside the allowed root {root}")
+        raise GitOpsError(f"Repo top level {top} is outside the allowed root {root}") 
     return top
 
 
@@ -111,8 +111,7 @@ def validate_target(repo: str | Path, file: str, start: int, end: int | None = N
 
 # ------------------------------------------------- the one place git runs
 
-# 6. What it does: checks a git command is on the ALLOWED list.
-# Why we need it: it's the guard at the door. Not on the list, not allowed in.
+#checks a git command is on the ALLOWED list.
 def _check_allowed(args: list[str]) -> None:
     if not args:
         raise GitOpsError("Empty git command")
@@ -123,10 +122,7 @@ def _check_allowed(args: list[str]) -> None:
     raise GitOpsError(f"git subcommand not allowed: {args[0]!r}")
 
 
-# 7. What it does: actually runs git and returns the result.
-# Why we need it: one shared runner, so the guard and timeout are never forgotten.
-# check=True: raise an error if git fails. check=False: let the caller decide.
-# How it works: ask the guard -> build the command -> run it with a time limit -> report any error.
+# actually runs git and returns the result.
 def _run_raw(repo: Path, args: list[str], check: bool = True) -> subprocess.CompletedProcess:
     _check_allowed(args)
     cmd = ["git", "-c", "core.pager=cat", "-c", "color.ui=false",
@@ -140,7 +136,7 @@ def _run_raw(repo: Path, args: list[str], check: bool = True) -> subprocess.Comp
             encoding="utf-8",
             errors="replace",
             timeout=config.SUBPROCESS_TIMEOUT_S,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL, # dont wait git for user inout
         )
     except subprocess.TimeoutExpired as e:
         raise GitOpsError(f"git {args[0]} timed out after {config.SUBPROCESS_TIMEOUT_S}s") from e
@@ -149,8 +145,7 @@ def _run_raw(repo: Path, args: list[str], check: bool = True) -> subprocess.Comp
     return proc
 
 
-# 8. What it does: checks the repo, runs one allowed git command, and returns its text.
-# Why we need it: the version other files can use, since _run_raw doesn't check the repo.
+# checks the repo, runs one allowed git command, and returns its text.
 def run_git(repo: str | Path, args: list[str]) -> str:
     """Public entry point: validate the repo, then run an allow-listed command."""
     return _run_raw(resolve_repo(repo), args).stdout
@@ -158,8 +153,8 @@ def run_git(repo: str | Path, args: list[str]) -> str:
 
 # ---------------------------------------------------------------- operations
 
-# 9. What it does: cuts long text, and tells us whether it was cut.
-# Why we need it: huge diffs cost too much to send to the AI.
+# cuts long text, and tells us whether it was cut.
+# huge diffs cost too much to send to the AI.
 def _truncate(text: str, max_lines: int) -> tuple[str, bool]:
     lines = text.splitlines()
     if len(lines) <= max_lines:
@@ -171,26 +166,59 @@ def _truncate(text: str, max_lines: int) -> tuple[str, bool]:
 # 10. What it does: finds the commits that changed the given lines, newest first.
 # Why we need it: this is the heart of the tool. The whole story starts from this list.
 # How it works: check input -> run git log on those lines -> split the text into commits.
-def line_history(repo: str | Path, file: str, start: int, end: int | None = None,
-                 max_commits: int = config.MAX_COMMITS,
-                 max_lines: int = config.MAX_DIFF_LINES) -> list[CommitRef]:
+def line_history(
+        repo: str | Path, 
+        file: str, 
+        start: int, 
+        end: int | None = None,
+        max_commits: int = config.MAX_COMMITS,
+        max_lines: int = config.MAX_DIFF_LINES ) -> list[CommitRef]:
+    
     """Commits that touched lines start..end of file, newest first."""
     repo_path, rel, start, end = validate_target(repo, file, start, end)
-    max_commits = max(1, min(int(max_commits), config.MAX_COMMITS))
-    fmt = _RECORD + _FIELD.join(["%H", "%an", "%aI", "%s", "%b"]) + _FIELD
-    out = _run_raw(repo_path, ["log", f"-n{max_commits}", f"--format={fmt}",
-                               f"-L{start},{end}:{rel}"]).stdout
+    max_commits = int(max_commits)
+
+    if max_commits > config.MAX_COMMITS:
+        max_commits = config.MAX_COMMITS
+    if max_commits < 1:
+        max_commits = 1
+    fmt = f"{_RECORD}%H{_FIELD}%an{_FIELD}%aI{_FIELD}%s{_FIELD}%b{_FIELD}"
+    out = _run_raw(
+        repo_path, 
+        [
+            "log", 
+            f"-n{max_commits}", 
+            f"--format={fmt}",
+            f"-L{start},{end}:{rel}"
+            ]
+    ).stdout
     commits: list[CommitRef] = []
-    for rec in out.split(_RECORD):
+
+    records = out.split(_RECORD)
+
+    for rec in records:
         if not rec.strip():
             continue
         parts = rec.split(_FIELD)
         if len(parts) < 6:
             continue
-        sha, author, date, subject, body = parts[:5]
-        diff, truncated = _truncate(_FIELD.join(parts[5:]).strip("\n"), max_lines)
-        commits.append(CommitRef(sha=sha.strip(), author=author, date=date, subject=subject,
-                                 body=body.strip(), diff=diff, diff_truncated=truncated))
+        sha = parts[0]
+        author = parts[1]
+        date = parts[2]
+        subject = parts[3]
+        body = parts[4]
+        diff_text = _FIELD.join(parts[5:]).strip("\n")
+        diff, truncated = _truncate(diff_text, max_lines)
+        commit = CommitRef(
+            sha=sha.strip(),
+            author=author,
+            date=date,
+            subject=subject,
+            body=body.strip(),
+            diff=diff,
+            diff_truncated=truncated
+        )
+        commits.append(commit)
     return commits
 
 
