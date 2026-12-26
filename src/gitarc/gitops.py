@@ -222,8 +222,8 @@ def line_history(
     return commits
 
 
-# 11. What it does: same safety checks as resolve_file, but the file may be deleted by now.
-# Why we need it: old commits often touch files that no longer exist.
+# same safety checks as resolve_file, but the file may be deleted by now.
+# old commits often touch files that no longer exist.
 def resolve_file_any_rev(repo: Path, file: str) -> str:
     """Like resolve_file, but the file may no longer exist today."""
     if not file or "\x00" in file or file.startswith("-"):
@@ -237,43 +237,80 @@ def resolve_file_any_rev(repo: Path, file: str) -> str:
 # 12. What it does: opens one commit and returns its message and code changes.
 # Why we need it: the AI agent uses it to look closer at a commit.
 # How it works: check input -> run git show -> cut it if too long -> return it with the full SHA.
-def show_commit(repo: str | Path, sha: str, file: str | None = None,
+
+def show_commit(repo: str | Path,
+                sha: str, file: str | None = None,
                 max_lines: int = config.MAX_DIFF_LINES) -> dict:
-    """Commit metadata + message + truncated diff (optionally one file only)."""
     repo_path = resolve_repo(repo)
     sha = check_sha(sha)
-    args = ["show", "--no-ext-diff", "--stat", "-p",
-            "--format=commit %H%nAuthor: %an%nDate: %aI%n%n%B", sha]
+
+    args = [
+        "show","--no-ext-diff","--stat","-p",
+        "--format=commit %H%nAuthor: %an%nDate: %aI%n%n%B",
+        sha
+    ]
+
     if file:
-        args += ["--", resolve_file_any_rev(repo_path, file)]
-    out = _run_raw(repo_path, args).stdout
-    text, truncated = _truncate(out, max(1, min(int(max_lines), 2000)))
-    full_sha = _run_raw(repo_path, ["rev-parse", "--verify", "--quiet",
-                                    f"{sha}^{{commit}}"]).stdout.strip()
-    return {"sha": full_sha, "text": text, "truncated": truncated}
+        safe_file = resolve_file_any_rev(repo_path, file)
+        args.extend(["--", safe_file])
+
+    out = _run_raw(repo_path, args).stdout #executes whatever command is constructed 
+
+    limit = int(max_lines)
+
+    if limit < 1:
+        limit = 1
+    elif limit > 2000:
+        limit = 2000
+    text, truncated = _truncate(out, limit)
+    full_sha_command = [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        f"{sha}^{{commit}}"
+    ]
+    full_sha = _run_raw(repo_path, full_sha_command).stdout.strip()
+    return {
+        "sha": full_sha,
+        "text": text,
+        "truncated": truncated
+    }
 
 
 # 13. What it does: answers yes or no: is this a real commit in this repo?
 # Why we need it: the AI can make up SHAs, and this catches the fake ones.
-def commit_exists(repo: str | Path, sha: str) -> bool:
+def commit_exists(repo: str | Path, 
+                  sha: str) -> bool:
     """Does this SHA name a real commit? (used by the citation verifier)"""
     try:
         sha = check_sha(sha)
     except GitOpsError:
         return False
-    proc = _run_raw(resolve_repo(repo), ["cat-file", "-e", f"{sha}^{{commit}}"], check=False)
+    proc = _run_raw(
+        resolve_repo(repo), 
+        ["cat-file", "-e", 
+        f"{sha}^{{commit}}"], 
+        check=False)
     return proc.returncode == 0
 
-
+# pattern to extract the GitHub owner and repository name from a GitHub URL.
 _GH_RE = re.compile(r"github\.com[:/]+([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
 
 
-# 14. What it does: finds which GitHub repo this folder is linked to.
-# Why we need it: we need the owner and repo name to fetch PRs and issues.
+# finds which GitHub repo this folder is linked to.
+# we need the owner and repo name to fetch PRs and issues.
 def github_remote(repo: str | Path) -> GitHubRepo | None:
-    """owner/repo from `origin`, if it is a GitHub remote."""
-    proc = _run_raw(resolve_repo(repo), ["remote", "get-url", "origin"], check=False)
+    proc = _run_raw(
+        resolve_repo(repo),
+        ["remote", "get-url", "origin"],
+        check=False
+    )
     if proc.returncode != 0:
         return None
-    m = _GH_RE.search(proc.stdout.strip())
-    return GitHubRepo(owner=m.group(1), repo=m.group(2)) if m else None
+    remote_url = proc.stdout.strip()
+    match = _GH_RE.search(remote_url)
+    if not match:
+        return None
+    owner = match.group(1)
+    repo_name = match.group(2)
+    return GitHubRepo(owner=owner, repo=repo_name)
